@@ -8,8 +8,8 @@ import { ArrowLeft, Check, X, ArrowUpRight, ArrowDownRight, ShieldCheck, Lightbu
 import LogicRankingGuide from '@/components/LogicRankingGuide';
 import SequencePatternGuide from '@/components/lesson/SequencePatternGuide';
 import { useGameState } from '@/hooks/useGameState';
-import { loadState } from '@/lib/storage';
-import { getTodayLesson, getStoredTodayLesson, normalizeLesson, safeNormalizeLesson, generateSafeFallbackLesson, getCurrentStep, getCurrentPhase, saveTodayLesson, clearTodayLesson, getStepLabel, getCompletionMessage, getQuestionForLesson, getTomorrowLessonPreview, getLearningProfile, getCaseStoryForLesson, validateStepQuestionCompatibility } from '@/lib/lessonPlanner';
+import { getStorageRecoveryStatus, loadState, getAccuracyStats } from '@/lib/storage';
+import { getTodayLesson, getStoredTodayLesson, normalizeLesson, safeNormalizeLesson, generateSafeFallbackLesson, getCurrentStep, getCurrentPhase, saveTodayLesson, clearTodayLesson, getStepLabel, getCompletionMessage, getQuestionForLesson, getTomorrowLessonPreview, getLearningProfile, validateStepQuestionCompatibility } from '@/lib/lessonPlanner';
 import { getQuestionById } from '@/data/questions';
 import { getStepNarrative } from '@/lib/storySystem';
 import { getVisual } from '@/data/visualItems';
@@ -31,10 +31,9 @@ import DetectiveMascot from '@/components/DetectiveMascot';
 import AnimatedItems from '@/components/AnimatedItems';
 import Confetti from '@/components/Confetti';
 import FeedbackOverlay from '@/components/FeedbackOverlay';
-import ProgressBar from '@/components/ProgressBar';
-import StarDisplay from '@/components/StarDisplay';
+import { getPracticeCount } from '@/lib/mistakeReview';
+import { getEquippedLook } from '@/data/avatarItems';
 import TomorrowPreviewCard from '@/components/TomorrowPreviewCard';
-import { getCognitiveSkillLabel } from '@/lib/learningLabels';
 import NumberLine from '@/components/NumberLine';
 import CountingBlocks from '@/components/CountingBlocks';
 import BalanceScale from '@/components/BalanceScale';
@@ -60,6 +59,17 @@ declare global {
 
 const STEP_ORDER: LessonStepType[] = ['find_numbers', 'find_action_words', 'simulation', 'remove_noise', 'full_solve', 'find_compare_numbers', 'spot_extra_info', 'spot_missing_info'];
 
+function sameLessonSnapshot(displayed: TodayLesson, saved: TodayLesson | null): boolean {
+  if (!saved || displayed.date !== saved.date || displayed.lessonId !== saved.lessonId
+    || (displayed.persistenceRevision || 0) !== (saved.persistenceRevision || 0)
+    || displayed.currentStepIndex !== saved.currentStepIndex || displayed.completed !== saved.completed) return false;
+  const displayedStep = displayed.steps[displayed.currentStepIndex];
+  const savedStep = saved.steps[saved.currentStepIndex];
+  return displayedStep?.id === savedStep?.id && displayedStep?.questionInstanceId === savedStep?.questionInstanceId
+    && displayedStep?.questionId === savedStep?.questionId
+    && displayedStep?.currentPhaseIndex === savedStep?.currentPhaseIndex;
+}
+
 export default function PlayPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-orange-50" />}>
@@ -76,16 +86,13 @@ function PlayPageContent() {
 
   const [lesson, setLesson] = useState<TodayLesson | null>(null);
   const lessonRef = useRef<TodayLesson | null>(null);
-  const transitioningRef = useRef(false);
   const [mounted, setMounted] = useState(false);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
   const [feedback, setFeedback] = useState<{ show: boolean; type: 'success' | 'hint' | 'info'; message: string }>({ show: false, type: 'info', message: '' });
-  const [pendingStorageRetry, setPendingStorageRetry] = useState<
-    | { kind: 'action'; action: LessonAction; payload: LessonActionPayload; source: string }
-    | { kind: 'lesson'; lesson: TodayLesson }
-    | null
-  >(null);
+  const [pendingStorageRetry, setPendingStorageRetry] = useState<{
+    action: LessonAction; payload: LessonActionPayload; source: string; expected: TodayLesson;
+  } | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -123,9 +130,9 @@ function PlayPageContent() {
       const safe = generateSafeFallbackLesson(
         loadState()?.parentSettings?.gradeBand || 'G1'
       );
-      saveTodayLesson(safe);
-      lessonRef.current = safe;
-      setLesson(safe);
+      const restored = saveTodayLesson(safe) || safe;
+      lessonRef.current = restored;
+      setLesson(restored);
     } else {
       lessonRef.current = validated;
       setLesson(validated);
@@ -139,18 +146,18 @@ function PlayPageContent() {
       if (last && newStepIdx < last.toStepIndex && last.toStepIndex - newStepIdx > 1) {
         console.error('[P0] unexpected step rollback');
         const safe = generateSafeFallbackLesson(loadState()?.parentSettings?.gradeBand || 'G1');
-        saveTodayLesson(safe);
-        lessonRef.current = safe;
-        setLesson(safe);
+        const restored = saveTodayLesson(safe) || safe;
+        lessonRef.current = restored;
+        setLesson(restored);
       }
       const recentQids = transitions.slice(-5).map(t => t.questionId);
       const curQid = validated.steps[newStepIdx]?.questionId;
       if (curQid && recentQids.filter(q => q === curQid).length >= 2) {
         console.error('[P0] question loop detected');
         const safe = generateSafeFallbackLesson(loadState()?.parentSettings?.gradeBand || 'G1');
-        saveTodayLesson(safe);
-        lessonRef.current = safe;
-        setLesson(safe);
+        const restored = saveTodayLesson(safe) || safe;
+        lessonRef.current = restored;
+        setLesson(restored);
       }
     }
 
@@ -184,6 +191,7 @@ function PlayPageContent() {
       const question = detail?.questionId ? getQuestionById(detail.questionId) : null;
       if (!currentLesson || !step || !question || !detail?.level) return;
       const persisted = loadState();
+      if (!sameLessonSnapshot(currentLesson, getStoredTodayLesson(persisted)) || step.questionId !== question.id) return;
       const generated = createEventIdentity();
       const childProfileId = persisted.childProfileId || generated.childProfileId;
       const deviceId = persisted.deviceId || generated.deviceId;
@@ -207,8 +215,6 @@ function PlayPageContent() {
       if (added.accepted) {
         const saved = commitGameState({
           ...persisted, childProfileId, deviceId, learningEvents: added.events,
-          lastCommittedLesson: currentLesson,
-          lessonPersistenceRevision: (persisted.lessonPersistenceRevision || 0) + 1,
         });
         if (!saved) setFeedback({ show: true, type: 'info', message: '提示记录未能保存，请检查设备空间后重试。' });
       }
@@ -222,6 +228,7 @@ function PlayPageContent() {
     const step = currentLesson && getCurrentStep(currentLesson);
     if (!currentLesson || !step || !supportId) return;
     const persisted = loadState();
+    if (!sameLessonSnapshot(currentLesson, getStoredTodayLesson(persisted))) return;
     const question = getQuestionById(step.questionId);
     if (!question) return;
     const instanceId = step.questionInstanceId || `${currentLesson.lessonId || currentLesson.date}:${currentLesson.currentStepIndex}:${question.id}`;
@@ -285,7 +292,22 @@ function PlayPageContent() {
     }
   }, [lesson?.currentStepIndex, mounted]);
 
+  const showCurrentLesson = useCallback((saved: TodayLesson | null) => {
+    const latest = saved || getTodayLesson();
+    lessonRef.current = latest;
+    setLesson(latest);
+    setPendingStorageRetry(null);
+    setFeedback({ show: true, type: 'info', message: '课程进度已在另一个页面更新。请按当前题目继续。' });
+  }, []);
+
   const handleRegenerateLesson = useCallback(() => {
+    const current = lessonRef.current;
+    const persisted = loadState();
+    const saved = getStoredTodayLesson(persisted);
+    if (current && (saved || persisted.lessonPersistenceRevision) && !sameLessonSnapshot(current, saved)) {
+      showCurrentLesson(saved);
+      return;
+    }
     clearTodayLesson();
     const fresh = getTodayLesson();
     const validated = safeNormalizeLesson(fresh);
@@ -293,34 +315,46 @@ function PlayPageContent() {
       const safe = generateSafeFallbackLesson(
         loadState()?.parentSettings?.gradeBand || 'G1'
       );
-      saveTodayLesson(safe);
-      lessonRef.current = safe;
-      setLesson(safe);
+      const restored = saveTodayLesson(safe) || safe;
+      lessonRef.current = restored;
+      setLesson(restored);
     } else {
       lessonRef.current = validated;
       setLesson(validated);
     }
     setFeedback({ show: false, type: 'info', message: '' });
-  }, []);
+  }, [showCurrentLesson]);
 
   // ========== v2.6.4 统一事务系统：runLessonAction ==========
 
   const runLessonAction = useCallback((
     action: LessonAction,
     payload: LessonActionPayload,
-    source: string
+    source: string,
+    expected = lessonRef.current,
   ) => {
-    const persistedGameState = loadState();
-    const currentLesson = getStoredTodayLesson() || persistedGameState.lastCommittedLesson || lessonRef.current;
-    if (!currentLesson) return false;
+    if (!expected) return false;
 
-    transitioningRef.current = true;
     setIsAdvancing(true);
-    let submitTraceId: string | undefined;
+    function deferSave() {
+      if (!expected) return false;
+      setPendingStorageRetry({ action, payload, source, expected });
+      setFeedback({ show: false, type: 'info', message: '' });
+      return false;
+    }
+
     try {
       const activeGameState = loadState();
-      const activeLesson = getStoredTodayLesson() || activeGameState.lastCommittedLesson || currentLesson;
-      if (!activeLesson) return false;
+      if (getStorageRecoveryStatus()) return deferSave();
+      const persistedLesson = getStoredTodayLesson(activeGameState);
+      // A newly generated, unsaved lesson may still be committed after storage recovers.
+      const activeLesson = persistedLesson || (!activeGameState.lessonPersistenceRevision && !expected.persistenceRevision ? expected : null);
+      if (!activeLesson || !sameLessonSnapshot(expected, activeLesson)) {
+        showCurrentLesson(persistedLesson);
+        return false;
+      }
+      const stateKey = 'math-detective-state';
+      const storedState = localStorage.getItem(stateKey);
 
       // v2.7: submit_answer / information_check / identify_extra_info — 使用统一 checker
       const isAnswerAction = action === 'submit_answer' || action === 'information_check' || action === 'identify_extra_info';
@@ -348,93 +382,56 @@ function PlayPageContent() {
         console.warn('[runLessonAction] no state changed', {
           action, source, reason: result.reason
         });
+        setPendingStorageRetry(null);
+        return false;
       }
 
       if (isAnswerAction && !result.advanced && result.reason !== 'wrong answer') {
         console.error('[P0] answer action did not advance', { action, source, result });
       }
 
-      const completedNow = result.changed && result.nextLesson.completed && !activeLesson.completed;
-      if (result.changed) {
-        const committed = commitGameState({
-          ...result.nextState.gameState,
-          lastCommittedLesson: result.nextLesson,
-          lessonPersistenceRevision: (activeGameState.lessonPersistenceRevision || 0) + 1,
-        });
-        if (!committed) {
-          setPendingStorageRetry({ kind: 'action', action, payload, source });
-          setFeedback({ show: false, type: 'info', message: '' });
-          return false;
-        }
-        setPendingStorageRetry(null);
-      }
-      // 持久化 lesson
-      if (!saveTodayLesson(result.nextLesson)) {
-        setPendingStorageRetry({ kind: 'lesson', lesson: result.nextLesson });
-        setFeedback({ show: false, type: 'info', message: '' });
-        return false;
-      }
-
-      // 同步 ref 和 state
-      lessonRef.current = result.nextLesson;
-      setLesson(result.nextLesson);
-
-      // v2.6.3: lesson 完成时处理每日奖励
-      if (result.nextLesson.completed) {
+      const completedNow = result.nextLesson.completed && !activeLesson.completed;
+      if (completedNow) {
         const allAnswersSubmitted = result.nextLesson.steps.every(s => s.awardedAt != null
           || (s.solving?.fullExplanationViewedBeforeSolve === true
             && (s.transfer?.status === 'correct' || s.transfer?.status === 'deferred')));
         if (!allAnswersSubmitted) {
           console.error('[P0_ANSWER_GATE] Lesson completed without all answers submitted');
-          const uncompleted = { ...result.nextLesson, completed: false, currentStepIndex: result.nextLesson.steps.length - 1 };
-          saveTodayLesson(uncompleted);
-          lessonRef.current = uncompleted;
-          setLesson(uncompleted);
+          setPendingStorageRetry(null);
           return false;
         }
+      }
+
+      if (localStorage.getItem(stateKey) !== storedState) {
+        showCurrentLesson(getStoredTodayLesson());
+        return false;
+      }
+      const saved = saveTodayLesson(result.nextLesson, result.nextState.gameState, commitGameState);
+      if (!saved) return deferSave();
+      setPendingStorageRetry(null);
+      lessonRef.current = saved;
+      setLesson(saved);
+
+      if (completedNow) {
         setShowConfetti(true);
         setFeedback({
           show: true,
           type: 'success',
           message: '🎉 今天的侦探任务完成！',
         });
-      } else if (result.nextLesson.currentStepIndex !== currentLesson.currentStepIndex) {
-        const steps = result.nextLesson.steps;
-        const completedCount = steps.filter(s => s.status === 'completed').length;
-        setFeedback({
-          show: true,
-          type: 'success',
-          message: `✅ 很好，下一条线索出现了！已完成 ${completedCount}/${steps.length} 关，继续破案！`,
-        });
       }
 
-      return result.changed;
-
+      return true;
     } finally {
       // v2.10.2: Faster unlock for single-click flow
-      setTimeout(() => {
-        transitioningRef.current = false;
-        setIsAdvancing(false);
-      }, 300);
+      setTimeout(() => setIsAdvancing(false), 300);
     }
-  }, [commitGameState]);
+  }, [commitGameState, showCurrentLesson]);
 
   const retryStorageSave = useCallback(() => {
     if (!pendingStorageRetry) return;
-    if (pendingStorageRetry.kind === 'action') {
-      // Refresh the storage health gate before retrying so a recovered browser
-      // permission/quota is recognized, while corrupt raw data remains protected.
-      loadState();
-      runLessonAction(pendingStorageRetry.action, pendingStorageRetry.payload, pendingStorageRetry.source);
-      return;
-    }
-    loadState();
-    if (saveTodayLesson(pendingStorageRetry.lesson)) {
-      setPendingStorageRetry(null);
-      lessonRef.current = pendingStorageRetry.lesson;
-      setLesson(pendingStorageRetry.lesson);
-      setFeedback({ show: true, type: 'success', message: '保存成功，可以继续练习了。' });
-    }
+    const { action, payload, source, expected } = pendingStorageRetry;
+    runLessonAction(action, payload, source, expected);
   }, [pendingStorageRetry, runLessonAction]);
 
   // ========== 专用 action 处理器 ==========
@@ -569,9 +566,9 @@ function PlayPageContent() {
       setLesson: (lessonData: Record<string, unknown>) => {
         const normalized = safeNormalizeLesson(lessonData as unknown as TodayLesson);
         if (normalized) {
-          saveTodayLesson(normalized);
-          lessonRef.current = normalized;
-          setLesson(normalized);
+          const saved = saveTodayLesson(normalized) || normalized;
+          lessonRef.current = saved;
+          setLesson(saved);
         }
       },
     };
@@ -589,13 +586,9 @@ function PlayPageContent() {
     runLessonAction('go_back', {}, 'PhaseBack');
   }, [runLessonAction]);
 
-  // Back to previous level (v2.6.4: 走事务系统)
-  const handleBackToPrevLevel = useCallback(() => {
-    const currentLesson = lessonRef.current;
-    if (!currentLesson) { router.push('/'); return; }
-    if (currentLesson.currentStepIndex <= 0) { router.push('/'); return; }
-    runLessonAction('go_prev_level', {}, 'PrevLevelBack');
-  }, [runLessonAction, router]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [lesson?.currentStepIndex, lesson?.completed, lesson?.lessonId]);
 
   // Record wrong answer (答错记录到错题本和统计)
   const handleWrongAnswer = useCallback((input: string) => {
@@ -650,102 +643,47 @@ function PlayPageContent() {
   if (lesson.completed) {
     const profile = getLearningProfile();
     const tomorrowPreview = getTomorrowLessonPreview(profile, state);
-    const seenQuestionInstances = new Set<string>();
-    const lessonAttempts = (state.learningEvents || [])
-      .filter(event => event.eventType === 'attempt_submitted' && event.lessonId === lesson.lessonId && event.result && event.firstAttemptKnown !== false)
-      .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
-      .filter((event) => {
-        if (seenQuestionInstances.has(event.questionInstanceId)) return false;
-        seenQuestionInstances.add(event.questionInstanceId);
-        return true;
-      });
-    const lessonFirstCorrect = lessonAttempts.filter(event => event.result === 'correct').length;
-    const todayAccuracy = lessonAttempts.length ? Math.round(lessonFirstCorrect / lessonAttempts.length * 100) : 0;
-    const perfectLessonEntry = (state.pointsWallet?.ledger || []).find(entry => entry.type === 'perfect_lesson' && entry.referenceId === lesson.lessonId);
-    const lessonPointsEarned = perfectLessonEntry ? perfectLessonEntry.unitsDelta / 2 : 0;
-    const completeCaseStory = getCaseStoryForLesson(lesson);
-
+    const stats = getAccuracyStats({
+      ...state, attemptRecords: [],
+      learningEvents: state.learningEvents?.filter(event => event.lessonId === (lesson.lessonId || lesson.date)),
+    });
+    const pending = getPracticeCount(state);
+    const reward = state.pointsWallet?.ledger.find(entry => entry.type === 'perfect_lesson' && entry.referenceId === lesson.lessonId);
     return (
-      <PageContainer>
-        <div className="flex items-center gap-3 mb-2">
-          <Link href="/" className="p-2 rounded-xl bg-green-100 hover:bg-green-200 transition-colors">
-            <ArrowLeft size={20} className="text-green-700" />
-          </Link>
-          <h1 className="text-lg font-extrabold text-green-800">今日任务完成</h1>
+      <PageContainer className="case-play">
+        <div className="flex items-center gap-3">
+          <Link href="/" prefetch={false} aria-label="返回首页" className="case-back"><ArrowLeft /></Link>
+          <h1 className="text-xl font-extrabold">今日任务完成</h1>
         </div>
-
-        {/* Congratulations */}
-        <AppCard variant="green">
-          <div className="text-center py-4">
-            <div className="text-6xl mb-4">🏆</div>
-            <h2 className="text-xl font-extrabold text-green-700">今天的侦探任务全部完成！</h2>
-            <p className="text-sm text-green-700 mt-2">
-              你完成了全部 {lesson.steps.length} 个关卡。{lessonPointsEarned > 0 ? '六题首答全对，获得 1 家庭积分。' : '本课没有六题首答全对奖励；继续订正也能留下真实学习进度。'}
-            </p>
-            <StarDisplay count={lessonPointsEarned} size="lg" animate />
+        <section className="case-summary">
+          <DetectiveMascot {...getEquippedLook(state)} mood="excited" size="md" showMessage={false} />
+          <div>
+            <h2 className="font-extrabold text-lg">今天的侦探任务全部完成！</h2>
+            <strong className="text-3xl text-teal-800">{stats.isKnown ? stats.overallAccuracy + '%' : '—'}</strong>
+            <p>本课首答正确率（{stats.correctAttempts}/{stats.totalAttempts}）</p>
+            {reward && reward.unitsDelta > 0 && <p className="font-bold text-teal-800">首答全对，获得 {reward.unitsDelta / 2} 家庭积分</p>}
           </div>
-        </AppCard>
-
-        {/* Case story completion */}
-        {completeCaseStory && (
-          <AppCard variant="blue">
-            <div className="text-center py-3">
-              <DetectiveMascot mood="excited" size="md" message={completeCaseStory.completeText} />
-              <p className="text-xs text-blue-600 mt-2">{completeCaseStory.rewardHint}</p>
-            </div>
-          </AppCard>
-        )}
-
-        {/* Today Performance */}
-        <AppCard variant="blue">
-          <h3 className="font-extrabold text-blue-800 mb-3">📊 今日学习表现</h3>
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div>
-              <div className="text-2xl font-extrabold text-blue-600">{lesson.steps.length}/{lesson.steps.length}</div>
-              <div className="text-xs text-gray-500">完成关卡</div>
-            </div>
-            <div>
-              <div className="text-2xl font-extrabold text-green-600">{todayAccuracy}%</div>
-              <div className="text-xs text-gray-500">本课首答正确率（{lessonFirstCorrect}/{lessonAttempts.length}）</div>
-            </div>
-            <div>
-              <div className="text-2xl font-extrabold text-amber-600">{state.streak}天</div>
-              <div className="text-xs text-gray-500">连续打卡</div>
-            </div>
-          </div>
-          {profile.weakSkills.length > 0 && (
-            <p className="text-xs text-blue-600 mt-3 text-center">
-              💡 还可以继续练习：{profile.weakSkills.slice(0, 2).map(getCognitiveSkillLabel).join('、')}
-            </p>
-          )}
-        </AppCard>
-
-        {/* Steps completed */}
-        <AppCard variant="default">
-          <h3 className="font-extrabold text-gray-700 mb-2">✅ 已通关卡</h3>
-          <div className="space-y-2">
-            {lesson.steps.map((step, i) => (
-              <div key={step.id} className="flex items-center gap-2 text-sm text-green-700 bg-green-50 rounded-lg p-2">
-                <Check size={16} className="text-green-500 flex-shrink-0" />
-                <span>第 {i + 1} 关：{step.title}</span>
-              </div>
-            ))}
-          </div>
-        </AppCard>
-
-        {/* Tomorrow preview */}
+        </section>
+        <div className="case-sheet">
+          <h3 className="font-extrabold mb-2">今天的探案记录</h3>
+          {lesson.steps.map((step, i) => {
+            const result = step.solving;
+            const status = step.transfer?.status === 'correct' ? '相似题答对了'
+              : result?.fullExplanationViewedBeforeSolve ? '待复练'
+              : result?.masteryStatus === 'independent' ? '独立完成'
+              : result?.outcome === 'retry_correct' ? '重试后完成'
+              : result?.hintCount ? '借助提示完成' : '已完成';
+            return <div className="case-result" key={step.id}>
+              <span>{i + 1} · {step.title}</span>
+              <strong className={status === '待复练' ? 'text-amber-800' : 'text-teal-800'}>{status}</strong>
+            </div>;
+          })}
+        </div>
+        <a className="case-practice" href={pending ? '/mistakes#practice' : '/rewards#honors'}>
+          {pending ? '去订正错题 · 今天可练 ' + pending + ' 道' : '看看我的勋章'} →
+        </a>
         <TomorrowPreviewCard preview={tomorrowPreview} variant="full" />
-
-        {/* Action buttons */}
-        <div className="space-y-3">
-          <AppButton variant="primary" size="lg" fullWidth onClick={() => router.push('/')}>
-            返回首页
-          </AppButton>
-          <AppButton variant="ghost" size="lg" fullWidth onClick={() => router.push('/rewards')}>
-            🎁 去奖励中心看看
-          </AppButton>
-        </div>
-
+        <AppButton variant="secondary" size="lg" fullWidth onClick={() => router.push('/')}>返回首页</AppButton>
         <Confetti show={showConfetti} />
       </PageContainer>
     );
@@ -792,29 +730,22 @@ function PlayPageContent() {
     );
   }
 
-    const caseStory = getCaseStoryForLesson(lesson!);
-    const isDebugMode = typeof window !== 'undefined' && localStorage.getItem('mathDetectiveDebug') === '1';
-    const inferredLessonType = question ? (question.lessonType || inferLessonType(question)) : null;
-
-    // v2.6.11: 从 question 生成 step 文案（不再依赖 story 模板）
-    const isLogicRanking = question?.problemType === 'logic_ranking'
-      || question?.problemType === 'logic_truth'
-      || question?.problemType === 'logic_ordering';
-    const isSequence = question?.problemType === 'pattern'
-      || question?.problemType === 'sequence_arithmetic';
-    const displayCaseStoryTitle = caseStory?.title || '';
+    const isDebugMode = (() => {
+      try { return localStorage.getItem('mathDetectiveDebug') === '1'; }
+      catch { return false; }
+    })();
+    const inferredLessonType = isDebugMode ? (question.lessonType || inferLessonType(question)) : null;
+    const detectiveTip = currentStep.solving?.phase === 'review' ? '找到线索了！看看你用了什么方法。'
+      : currentStep.solving?.phase === 'explanation' ? '学完这一步，换一道题试试。'
+      : (currentStep.solving?.attemptCount ?? 0) > 0 ? '再读一次题目，看看有没有漏掉的条件。'
+      : ['先读一读，题目要我们找什么？', '哪些数字能帮上忙？', '画一画，看看它们有什么关系。', '想想看，所有线索都用得上吗？', '把复杂的问题拆成几小步。', '最后一关，记得检查答案！'][lesson.currentStepIndex] || '把找到的线索连起来吧。';
     const snapshotGrade = lesson?.settingSnapshot?.grade;
     const conceptGrade = typeof snapshotGrade === 'string' && /^G[1-6]$/.test(snapshotGrade)
       ? snapshotGrade as 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6'
       : 'G1';
 
-    // v2.6.11: step 描述从 step 对象获取（由 buildStepFromQuestion 生成）
-    const displayStepDescription = currentStep.description || '';
-    // v2.6.11: instruction 从 question 推断
-    const displayStepInstruction = generateStepInstruction(question, currentStep.type);
-
   return (
-    <PageContainer bottomPadding={false}>
+    <PageContainer className="case-play">
       {/* v2.6 P0修复：开发调试信息 */}
       {isDebugMode && question && (() => {
         const ds = getDebugState();
@@ -842,51 +773,20 @@ function PlayPageContent() {
         );
       })()}
 
-      {/* Header with story context */}
-      {displayCaseStoryTitle && (
-        <div className="text-center mb-1">
-          <span className="text-xs px-2 py-1 bg-blue-100 rounded-full text-blue-600 border border-blue-200">
-            📋 {displayCaseStoryTitle}
-          </span>
-        </div>
-      )}
-      <div className="flex items-center gap-3">
-        <button onClick={handleBackToPrevLevel} className="p-2 rounded-xl bg-amber-100 hover:bg-amber-200 transition-colors flex-shrink-0" aria-label="返回上一关">
-          <ArrowLeft size={20} className="text-amber-700" />
-        </button>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-lg font-extrabold text-amber-800 truncate">
-            {getStepLabel(currentStep, lesson)}
-          </h1>
-          <p className="text-xs text-amber-600 truncate">{displayStepDescription}</p>
-          <div className="flex items-center gap-2 mt-1" data-testid="lesson-progress">
-            <ProgressBar
-              value={lesson.currentStepIndex}
-              max={lesson.steps.length}
-              color="bg-gradient-to-r from-amber-400 to-orange-400"
-            />
+      <header className="flex items-center gap-3">
+        <Link className="case-back" prefetch={false} href="/" aria-label="返回首页"><ArrowLeft size={22} /></Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-extrabold text-lg">{getStepLabel(currentStep, lesson)}</h1>
+          <div className="mt-2 flex gap-1" data-testid="lesson-progress" aria-hidden="true">
+            {lesson.steps.map((item, i) => <span key={item.id} className={'flex-1 h-2 rounded-full ' +
+              (i === lesson.currentStepIndex ? 'bg-[#e99820]' : item.status === 'completed' ? 'bg-teal-600' : 'bg-slate-200')} />)}
           </div>
         </div>
+      </header>
+      <div className="case-guide">
+        <DetectiveMascot {...getEquippedLook(state)} mood={currentStep.solving?.finalCorrect ? 'happy' : 'thinking'} size="sm" showMessage={false} />
+        <p>{detectiveTip}</p>
       </div>
-
-      {/* Detective with step instruction */}
-      <div className="flex justify-center">
-        <DetectiveMascot mood="thinking" size="sm" message={displayStepInstruction} />
-      </div>
-
-      <details className="rounded-2xl border border-amber-200 bg-white">
-        <summary className="min-h-11 cursor-pointer px-4 py-3 font-semibold text-amber-800" data-testid="concept-lab-toggle">
-          可选：打开概念小实验（示例数字，不是本题图解）
-        </summary>
-        <div className="p-3">
-          <ConceptLab
-            key={currentStep.questionInstanceId || `${lesson.lessonId || lesson.date}:${currentStep.id}`}
-            grade={conceptGrade}
-            unitId={lesson.settingSnapshot?.unitId ?? null}
-            onSupportUsed={recordLearningSupport}
-          />
-        </div>
-      </details>
 
       {lesson.coreGapReasons && lesson.coreGapReasons.length > 0 && (
         <div className="my-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="lesson-content-gap">
@@ -908,7 +808,7 @@ function PlayPageContent() {
       {/* Phase-aware step content (v2.11.1: lesson.date + step.id + question.id 防组件复用) */}
       <AnimatePresence mode="wait">
         <PhaseAwareStep
-          key={`${lesson?.date ?? 'noles'}:${currentStep.id}:${question.id}:${currentStep.currentPhaseIndex}`}
+          key={`${lesson.lessonId || lesson.date}:${currentStep.id}:${question.id}:${currentStep.currentPhaseIndex}`}
           step={currentStep}
           phase={currentPhase}
           question={question}
@@ -922,6 +822,20 @@ function PlayPageContent() {
           disabled={isAdvancing || Boolean(pendingStorageRetry)}
         />
       </AnimatePresence>
+
+      <details key={currentStep.questionInstanceId || currentStep.id} className="rounded-2xl border border-slate-200 bg-white">
+        <summary className="min-h-11 cursor-pointer px-4 py-3 font-semibold text-slate-700" data-testid="concept-lab-toggle">
+          概念小实验 · 用示例数字试一试
+        </summary>
+        <div className="p-3">
+          <ConceptLab
+            key={currentStep.questionInstanceId || `${lesson.lessonId || lesson.date}:${currentStep.id}`}
+            grade={conceptGrade}
+            unitId={lesson.settingSnapshot?.unitId ?? null}
+            onSupportUsed={recordLearningSupport}
+          />
+        </div>
+      </details>
 
       <FeedbackOverlay
         show={feedback.show}

@@ -1,4 +1,5 @@
 import { getQuestionById } from '@/data/questions';
+import { commitLessonTransaction } from './lessonTransaction';
 import { checkAnswer } from './answerChecker';
 import { appendUniqueEvent, createEventIdentity } from './learningEvents';
 import type { GameState, MistakeRecord, MistakeReviewAttempt, Question } from './types';
@@ -63,7 +64,27 @@ export function getReviewQuestion(record: MistakeRecord): Question | undefined {
 
 export function hasViewedMistakeExplanation(state: GameState, recordId: string, now: Date = new Date()): boolean {
   const viewedAt = state.reviewExplanationViews?.[recordId];
-  return typeof viewedAt === 'string' && localDate(new Date(viewedAt)) === localDate(now);
+  const today = localDate(now);
+  if (typeof viewedAt === 'string' && localDate(new Date(viewedAt)) === today) return true;
+  const record = (state.mistakes || []).find(row => getReviewRecordId(row) === recordId);
+  return !!record?.instanceId && (state.learningEvents || []).some(event =>
+    event.eventType === 'explanation_viewed' && event.questionInstanceId === record.instanceId
+    && event.questionId === record.questionId && event.source !== 'transfer'
+    && Number.isFinite(Date.parse(event.timestamp)) && localDate(new Date(event.timestamp)) === today);
+}
+
+export function isMistakeCorrected(row: MistakeRecord): boolean {
+  return row.reviewStatus === 'corrected' || (!row.reviewStatus && row.retriedCorrect);
+}
+
+export function isPracticeAvailable(state: GameState, row: MistakeRecord, now = new Date()): boolean {
+  return !isMistakeCorrected(row) && !!getReviewQuestion(row)
+    && !hasViewedMistakeExplanation(state, getReviewRecordId(row), now);
+}
+
+export function getPracticeCount(state: GameState): number {
+  const now = new Date();
+  return (state.mistakes || []).filter(row => isPracticeAvailable(state, row, now)).length;
 }
 
 /** Persist the explanation reveal before the UI renders its answer and explanation. */
@@ -73,7 +94,23 @@ export function revealMistakeExplanation(state: GameState, recordId: string, now
   if (!mistake || !getReviewQuestion(mistake)) return { state: base, ok: false, message: '没有找到可查看的错题解析。', pointsDelta: 0 };
   if (hasViewedMistakeExplanation(base, recordId, now))
     return { state: base, ok: true, message: '今天已记录查看解析。', pointsDelta: 0 };
-  return { state: { ...base, reviewExplanationViews: { ...(base.reviewExplanationViews || {}), [recordId]: now.toISOString() } },
+  // Reviewing a still-active daily question must have the same consequence
+  // as opening its full explanation in the lesson, including on another tab.
+  let next = base;
+  const lesson = base.lastCommittedLesson;
+  const step = lesson?.steps[lesson.currentStepIndex];
+  if (lesson && !lesson.completed && step && mistake.instanceId && step.questionInstanceId === mistake.instanceId
+    && step.questionId === mistake.questionId && !step.awardedAt && !step.solving?.finalCorrect && !step.solving?.fullExplanationViewedBeforeSolve) {
+    const revealed = commitLessonTransaction({
+      state: { lesson, gameState: base }, action: 'reveal_explanation', source: 'MistakeExplanation',
+      payload: { questionId: step.questionId, actionId: 'review-explanation:' + recordId, timestamp: now.toISOString() },
+    });
+    if (!revealed.changed) return { state: base, ok: false, message: '暂时无法记录讲解，请重新打开课程。', pointsDelta: 0 };
+    const revision = Math.max(lesson.persistenceRevision || 0, base.lessonPersistenceRevision || 0) + 1;
+    next = { ...revealed.nextState.gameState, lastCommittedLesson: { ...revealed.nextLesson, persistenceRevision: revision },
+      lessonPersistenceRevision: revision };
+  }
+  return { state: { ...next, reviewExplanationViews: { ...(next.reviewExplanationViews || {}), [recordId]: now.toISOString() } },
     ok: true, message: '查看解析已保存。', pointsDelta: 0 };
 }
 

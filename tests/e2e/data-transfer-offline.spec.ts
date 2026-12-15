@@ -7,8 +7,6 @@ import { buildReasoningTasks } from '../../lib/independentSolving';
 import { createNetworkFaultProxy } from './helpers/network-fault-proxy';
 import { authorizeParentAccess, expectParentAccessLocked } from './helpers/parent-access';
 
-const OFFLINE_CACHE_NAME = 'math-detective-shell-v1';
-
 async function waitForServiceWorkerControl(page: Page, origin: string) {
   await page.goto(`${origin}/`);
   await page.evaluate(async () => {
@@ -37,25 +35,33 @@ async function prepareCoreOfflineCache(page: Page) {
     const worker = navigator.serviceWorker.controller;
     if (!worker) throw new Error('Cannot prepare offline cache without a controller');
     return await new Promise<string>((resolve) => {
-      const timeout = window.setTimeout(() => resolve('TIMEOUT'), 30000);
-      navigator.serviceWorker.addEventListener('message', event => {
+      const timeout = window.setTimeout(() => {
+        navigator.serviceWorker.removeEventListener('message', listener);
+        resolve('TIMEOUT');
+      }, 30000);
+      function listener(event: MessageEvent) {
         if (event.data?.type === 'OFFLINE_PREPARE_DONE' || event.data?.type === 'OFFLINE_PREPARE_FAILED') {
           window.clearTimeout(timeout);
+          navigator.serviceWorker.removeEventListener('message', listener);
           resolve(event.data.type);
         }
-      }, { once: true });
+      }
+      navigator.serviceWorker.addEventListener('message', listener);
       worker.postMessage({ type: 'PREPARE_OFFLINE' });
     });
   });
   expect(prepared).toBe('OFFLINE_PREPARE_DONE');
-  const cached = await page.evaluate(async cacheName => {
-    const cache = await caches.open(cacheName);
+  const cached = await page.evaluate(async () => {
+    const meta = await caches.open('math-detective-offline-metadata');
+    const pointer = await meta.match('/__math_detective_offline_snapshot__');
+    if (!pointer) throw new Error('No complete offline snapshot');
+    const cache = await caches.open((await pointer.json()).name);
     return {
       controlled: Boolean(navigator.serviceWorker.controller),
       home: Boolean(await cache.match(`${location.origin}/`)),
       play: Boolean(await cache.match(`${location.origin}/play`)),
     };
-  }, OFFLINE_CACHE_NAME);
+  });
   expect(cached).toEqual({ controlled: true, home: true, play: true });
 }
 
@@ -73,7 +79,7 @@ test('an uncached page explains offline preparation instead of showing a blank p
     await waitForServiceWorkerControl(page, proxy.origin);
     await prepareCoreOfflineCache(page);
     proxy.setDisconnected(true);
-    const response = await page.goto(`${proxy.origin}/mental-math`);
+    const response = await page.goto(`${proxy.origin}/mental-math?unknown=1`);
     expect(response?.status()).toBe(503);
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(page.getByRole('heading', { name: '当前页面尚未缓存' })).toBeVisible();

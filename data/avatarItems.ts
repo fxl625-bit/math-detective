@@ -417,3 +417,13 @@ export function getItemsBySlot(): Record<AvatarSlot, AvatarItem[]> {
   }
   return map;
 }
+
+/** Resolve the saved outfit consistently on the case map, in class and in rewards. */
+export function getEquippedLook(state: Pick<GameState, 'decorations'>) {
+  const decorations = (state.decorations || []).map(getAvatarItemById)
+    .filter((item): item is AvatarItem => Boolean(item));
+  const latest = [...decorations].reverse();
+  const themeId = latest.find(item => item.slot === 'background' && item.themeId)?.themeId
+    || latest.find(item => item.themeId)?.themeId || 'classic';
+  return { decorations, themeId };
+}

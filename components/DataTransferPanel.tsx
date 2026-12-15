@@ -58,13 +58,13 @@ export default function DataTransferPanel() {
   return (
     <section aria-labelledby="data-transfer-title" className="rounded-2xl border border-blue-200 bg-white p-4 shadow-sm sm:p-5">
       <h2 id="data-transfer-title" className="text-lg font-bold text-slate-800">数据备份与恢复</h2>
-      <p className="mt-1 text-sm text-slate-600">导入前请核对年级、课程进度和积分。恢复前会为当前数据保留安全备份。</p>
+      <p className="mt-1 text-sm text-slate-600">学习记录只存在当前浏览器。换设备时，在旧设备下载备份，把文件传到新设备，再由家长在这里选择文件并核对。两端不会自动合并，恢复前会先备份本机记录。</p>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" onClick={exportCurrent} className="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-700">下载当前数据备份</button>
+        <button type="button" onClick={exportCurrent} className="rounded-xl min-h-11 bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-700">下载当前数据备份</button>
       </div>
       <div className="mt-3">
       <ParentAccessBoundary>
-        <button type="button" onClick={() => inputRef.current?.click()} className="rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">选择备份文件</button>
+        <button type="button" onClick={() => inputRef.current?.click()} className="rounded-xl border border-slate-300 min-h-11 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50">选择备份文件</button>
         <input ref={inputRef} type="file" accept="application/json,.json" className="sr-only" onChange={(event) => void chooseFile(event.target.files?.[0])} aria-label="选择 Math Detective 备份文件" />
       {preview && (
         <div className="mt-4 rounded-xl bg-blue-50 p-4 text-sm text-slate-700" aria-live="polite">

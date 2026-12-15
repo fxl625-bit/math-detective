@@ -20,3 +20,12 @@ const mentalMath = structuredClone(empty);
 mentalMath.mentalMathRecords = [{ id: 'session', date: today, grade: 'G1', operation: 'addition', totalQuestions: 1, correctCount: 0, avgTimeMs: 1, answers: [], completedAt: `${today}T10:00:00.000Z` }];
 assert.equal(getWeekStreakStatus(mentalMath).at(-1), true, 'a completed mental-math session records today');
 console.log('learning-calendar: PASS');
+
+const week = structuredClone(attempted);
+week.streak = 62;
+const anchor = new Date(2026, 0, 3, 9, 0);
+week.learningEvents = [new Date(2025, 11, 28, 0, 1), new Date(2025, 11, 31, 23, 59)]
+  .map(when => ({ ...attempted.learningEvents![0], timestamp: when.toISOString() }));
+week.mentalMathRecords = [{ ...mentalMath.mentalMathRecords![0], date: '2026-01-02' }];
+assert.deepEqual(getWeekStreakStatus(week, anchor), [true,false,false,true,false,true,false],
+  'plot actual local practice across years, never fill gaps from a streak');

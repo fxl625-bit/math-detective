@@ -14,9 +14,9 @@ type AppButtonProps = {
 } & HTMLMotionProps<'button'>;
 
 const variantStyles: Record<string, string> = {
-  primary: 'bg-gradient-to-r from-amber-400 to-orange-400 text-white shadow-lg shadow-amber-200',
-  secondary: 'bg-white border-2 border-amber-300 text-amber-700',
-  success: 'bg-gradient-to-r from-green-400 to-emerald-400 text-white shadow-lg shadow-green-200',
+  primary: 'bg-[#304c90] text-white shadow-[0_4px_0_#203569]',
+  secondary: 'bg-white border-2 border-[#c3d3e0] text-[#244363]',
+  success: 'bg-[#087766] text-white shadow-[0_4px_0_#075849]',
   ghost: 'bg-gray-100 text-gray-600',
   danger: 'bg-red-50 border-2 border-red-200 text-red-600',
 };
@@ -24,7 +24,7 @@ const variantStyles: Record<string, string> = {
 const sizeStyles: Record<string, string> = {
   sm: 'py-2 px-4 text-sm min-h-[40px]',
   md: 'py-3 px-5 text-base min-h-[52px]',
-  lg: 'py-4 px-8 text-lg min-h-[56px]',
+  lg: 'py-3 px-4 text-lg min-h-[54px]',
 };
 
 export default function AppButton({
@@ -45,7 +45,7 @@ export default function AppButton({
         ${variantStyles[variant]}
         ${sizeStyles[size]}
         ${fullWidth ? 'w-full' : ''}
-        ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+        ${disabled ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}
         ${className}
       `.trim()}
       whileHover={disabled ? {} : { scale: 1.02 }}

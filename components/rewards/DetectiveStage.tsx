@@ -1,8 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
 import type { GameState } from '@/lib/types';
-import { getAvatarItemById, type FoxThemeId } from '@/data/avatarItems';
+import { getEquippedLook, type FoxThemeId } from '@/data/avatarItems';
 import DetectiveMascot from '@/components/DetectiveMascot';
 
 const themeNames: Record<FoxThemeId, string> = {
@@ -18,12 +17,8 @@ export default function DetectiveStage({
   size?: 'compact' | 'large';
   theme?: FoxThemeId;
 }) {
-  const decorations = useMemo(() => (state.decorations || [])
-    .map((id) => getAvatarItemById(id))
-    .filter((item): item is NonNullable<typeof item> => Boolean(item)), [state.decorations]);
-  const equippedScene = [...decorations].reverse().find((item) => item.slot === 'background' && item.themeId);
-  const equippedTheme = [...decorations].reverse().find((item) => item.themeId);
-  const selectedTheme = theme || equippedScene?.themeId || equippedTheme?.themeId || 'classic';
+  const { decorations, themeId } = getEquippedLook(state);
+  const selectedTheme = theme || themeId;
   const large = size === 'large';
   return <section
     aria-label="小狐侦探成就舞台"

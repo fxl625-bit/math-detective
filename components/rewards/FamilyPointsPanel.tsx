@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Coins, Gift, History, Plus, ShieldCheck } from 'lucide-react';
 import type { GameState, ParentReward, PointCategory } from '@/lib/types';
 import { addParentPoints, getPointsBalance, getPointsLedger, requestReward, resolveRedemption, type ParentPointsInput } from '@/lib/familyPoints';
+import { getEquippedLook } from '@/data/avatarItems';
 import DetectiveMascot from '@/components/DetectiveMascot';
 import ClaimCelebration from './ClaimCelebration';
 import { isParentAccessGranted } from '@/hooks/useParentAccess';
@@ -140,7 +141,7 @@ export default function FamilyPointsPanel({ state, getState, commitGameState, re
           <div className="mt-3 h-3 overflow-hidden rounded-full bg-amber-200" role="progressbar" aria-label="距离下一次奖励的积分进度" aria-valuenow={Math.min(15, balance)} aria-valuemin={0} aria-valuemax={15}><div className="h-full rounded-full bg-amber-600 transition-[width]" style={{ width: `${Math.min(100, balance / 15 * 100)}%` }} /></div>
           <p className="mt-1 text-xs font-semibold text-amber-950">{balance >= 15 ? '已达到申请条件' : `还差 ${(15 - balance).toFixed(1).replace(/\.0$/, '')} 积分`}</p>
         </div>
-        <div className="mx-auto w-full max-w-[190px] sm:max-w-none"><DetectiveMascot mood="happy" size="lg" showMessage={false} /></div>
+        <div className="mx-auto w-full max-w-[190px] sm:max-w-none"><DetectiveMascot {...getEquippedLook(state)} mood="happy" size="lg" showMessage={false} /></div>
       </div>
       {celebration && <ClaimCelebration kind="reward" title={celebration} onClose={() => setCelebration('')} />}
     </section>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { Question, SubAnswer } from '@/lib/types';
+import type { Question } from '@/lib/types';
 import { checkMultiAnswer, type AnswerCheckResult } from '@/lib/answerChecker';
 
 interface MultiAnswerInputProps {
@@ -83,7 +83,7 @@ export default function MultiAnswerInput({ question, onSubmit, onWrongAnswer }: 
 
   return (
     <div className="space-y-4">
-      <div className="bg-amber-50 border-2 border-amber-200 rounded-2xl p-5">
+      <div className="min-w-0 bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 sm:p-5">
         <h3 className="font-extrabold text-amber-800 text-lg mb-4">
           📝 这道题有 {subAnswers.length} 个问题，请分别回答：
         </h3>
@@ -95,15 +95,23 @@ export default function MultiAnswerInput({ question, onSubmit, onWrongAnswer }: 
 
             return (
               <div key={sub.id}>
-                <label className="block text-base font-bold text-gray-700 mb-1">
+                <label htmlFor={`multi-answer-${sub.id}`} className="block text-base font-bold text-gray-700 mb-1">
                   {i + 1}. {sub.label}：
                   {sub.unit && <span className="text-gray-500 font-normal">（单位：{sub.unit}）</span>}
                 </label>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  id={`multi-answer-${sub.id}`}
+                  inputMode="text"
                   value={values[sub.id] || ''}
                   onChange={e => handleChange(sub.id, e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+                      e.preventDefault();
+                      if (allFilled) handleSubmit();
+                      else document.getElementById(`multi-answer-${subAnswers.find(item => !values[item.id]?.trim())?.id}`)?.focus();
+                    }
+                  }}
                   disabled={submitted}
                   className={`w-full p-3 text-lg font-bold rounded-xl border-2 text-center transition-all ${
                     isShaking

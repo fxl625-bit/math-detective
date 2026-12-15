@@ -32,7 +32,7 @@ export function AnswerInputRouter({
   onChange,
   onSubmit,
   disabled = false,
-  autoFocus = true,
+  autoFocus = typeof window === 'undefined' || !window.matchMedia?.('(pointer: coarse)').matches,
 }: AnswerInputRouterProps) {
   switch (schema.kind) {
     case 'integer':
@@ -85,6 +85,7 @@ export function AnswerInputRouter({
           onChange={onChange}
           onSubmit={onSubmit}
           disabled={disabled}
+          autoFocus={autoFocus}
         />
       );
 
@@ -183,7 +184,7 @@ export function AnswerInputRouter({
           onChange={v => onChange(v)}
           onSubmit={onSubmit}
           inputMode="text"
-          placeholder="按顺序填写，用逗号分隔"
+          placeholder="用逗号分隔"
           disabled={disabled}
           autoFocus={autoFocus}
         />
@@ -192,8 +193,8 @@ export function AnswerInputRouter({
     default:
       return (
         <div className="p-4 bg-red-50 border-2 border-red-300 rounded-xl text-center">
-          <p className="text-red-600 font-bold">Answer Schema Error</p>
-          <p className="text-sm text-red-500">Unsupported schema kind: {(schema as any).kind}</p>
+          <p className="text-red-600 font-bold">答案输入方式暂不可用</p>
+          <p className="text-sm text-red-500">请返回后重新打开题目。</p>
         </div>
       );
   }

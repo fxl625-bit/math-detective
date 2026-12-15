@@ -43,6 +43,7 @@ next-env.d.ts
 # archive zip
 *.zip
 /.browser-cache/
+/work/
 /.next-upgrade/
 /.next-rewards/
 /.next-labels/

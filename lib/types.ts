@@ -900,6 +900,8 @@ export interface GameState {
   /** Recoverable same-snapshot course state if the separate lesson key fails to persist. */
   lastCommittedLesson?: TodayLesson;
   lessonPersistenceRevision?: number;
+  /** Incremented by a parent reset to distinguish a new lesson from prior attempts. */
+  lessonGeneration?: number;
   // v2.9.0: Curriculum-aware fields
   curriculumProfile?: {
     country: string;

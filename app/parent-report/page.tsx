@@ -16,8 +16,9 @@ import ProgressBar from '@/components/ProgressBar';
 import AppCard from '@/components/ui/AppCard';
 import AppButton from '@/components/ui/AppButton';
 import PageContainer from '@/components/layout/PageContainer';
-import { getLevelInfo } from '@/lib/storage';
-import { getStoredTodayLesson } from '@/lib/lessonPlanner';
+import { getDetectiveLevel } from '@/lib/achievements';
+import { getLevelInfo, getAccuracyStats } from '@/lib/storage';
+import { getStoredTodayLesson, hasLessonStarted, resolveEffectiveLessonSettings } from '@/lib/lessonPlanner';
 import { getQuestionById, questionsByGrade } from '@/data/questions';
 import { validateStepQuestionMatch } from '@/lib/questionValidation';
 import { getRepairAttemptsSnapshot, getRepairRecordsSnapshot } from '@/lib/lessonTransaction';
@@ -29,7 +30,7 @@ import { buildWeeklyReport, OPERATION_LABELS } from '@/lib/mentalMath';
 import DataTransferPanel from '@/components/DataTransferPanel';
 import OfflineSupport from '@/components/OfflineSupport';
 import LearningSettingsPanel from '@/components/LearningSettingsPanel';
-import { normalizeLearningSettingsFromParent } from '@/lib/learningSettings';
+import { getPracticeCount } from '@/lib/mistakeReview';
 import { learningUnits } from '@/lib/curriculum/learningPath';
 import { reduceLearningMetrics, type SkillLearningMetric } from '@/lib/learningMetrics';
 import { getPointsBalance } from '@/lib/familyPoints';
@@ -91,33 +92,22 @@ export default function ParentReportPage() {
   const [showSkillProgress, setShowSkillProgress] = useState(false);
 
   useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (mounted && location.hash === '#devices') document.getElementById('devices')?.scrollIntoView();
+  }, [mounted]);
 
   if (!mounted) return <div className="min-h-screen flex items-center justify-center"><div className="text-center"><div className="text-4xl mb-4 animate-bounce-gentle">📊</div><p className="text-green-600 font-bold">正在加载报告...</p></div></div>;
 
-  const levelInfo = getLevelInfo(state.level);
-
-  // Only the first actual submission for each question instance counts. Old
-  // attemptRecords may retain a retry while losing the original first answer.
-  const uniqueEvents = [...new Map((state.learningEvents || []).map(event => [event.eventId, event])).values()]
-    .filter(event => event.eventType === 'attempt_submitted' && event.source !== 'transfer' && event.result && event.firstAttemptKnown !== false)
-    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  const firstByInstance = new Map<string, (typeof uniqueEvents)[number]>();
-  uniqueEvents.forEach(event => { if (!firstByInstance.has(event.questionInstanceId)) firstByInstance.set(event.questionInstanceId, event); });
-  const firstAttempts = [...firstByInstance.values()];
-  const totalAttempts = firstAttempts.length;
-  const correctAttempts = firstAttempts.filter(event => event.result === 'correct').length;
-  const overallAccuracy = totalAttempts ? Math.round(correctAttempts / totalAttempts * 100) : 0;
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const last7Days = firstAttempts.filter(event => new Date(event.timestamp).getTime() >= sevenDaysAgo);
-  const last7DaysTotalAttempts = last7Days.length;
-  const last7DaysCorrectAttempts = last7Days.filter(event => event.result === 'correct').length;
-  const last7DaysAccuracy = last7DaysTotalAttempts ? Math.round(last7DaysCorrectAttempts / last7DaysTotalAttempts * 100) : 0;
+  const level = getDetectiveLevel(state);
+  const levelInfo = getLevelInfo(level);
+  const { totalAttempts, correctAttempts, overallAccuracy, last7DaysTotalAttempts,
+    last7DaysCorrectAttempts, last7DaysAccuracy } = getAccuracyStats(state);
   const reportLesson = getStoredTodayLesson();
-  const settings = normalizeLearningSettingsFromParent(state.parentSettings);
+  const { settings } = resolveEffectiveLessonSettings(state);
+  const pending = getPracticeCount(state);
   const activeUnit = learningUnits.find(unit => unit.id === settings.unitId);
   const lessonDone = Boolean(reportLesson?.completed || (reportLesson?.steps.length && reportLesson.steps.every(step => step.status === 'completed')));
-  const lessonStarted = Boolean(reportLesson && (reportLesson.currentStepIndex > 0 || reportLesson.steps.some((step, index) =>
-    step.status === 'completed' || step.awardedAt != null || (index === reportLesson.currentStepIndex && step.currentPhaseIndex > 0))));
+  const lessonStarted = reportLesson && hasLessonStarted(reportLesson);
   const courseStatus = lessonDone ? 'completed' : lessonStarted ? 'in-progress' : 'not-started';
   const legacySnapshot = (reportLesson as TodayLesson & { curriculumSnapshot?: { grade?: number; semester?: string; unitId?: string } } | null)?.curriculumSnapshot;
   const lessonGrade = reportLesson?.settingSnapshot?.grade ?? (legacySnapshot?.grade ? `G${legacySnapshot.grade}` : null);
@@ -141,11 +131,12 @@ export default function ParentReportPage() {
   const completedInstances = new Set(lessonEvents.filter(event => event.eventType === 'question_completed').map(event => event.questionInstanceId));
   const lessonCompletedTasks = reportLesson?.steps.filter(step => step.status === 'completed' || Boolean(step.awardedAt)
     || Boolean(step.questionInstanceId && completedInstances.has(step.questionInstanceId))).length || 0;
-  const firstAnswerSamples = new Set(lessonEvents.filter(event => event.eventType === 'attempt_submitted' && event.firstAttemptKnown !== false)
-    .map(event => event.questionInstanceId)).size;
+  const lessonStats = getAccuracyStats({ ...state, learningEvents: lessonEvents, attemptRecords: [] });
+  const firstAnswerSamples = lessonStats.totalAttempts;
   const lessonTaskTarget = reportLesson ? Math.max(6, reportLesson.steps.length) : 6;
   const errorTypes = state.mistakes.reduce<Record<string, number>>((acc, m) => {
-    acc[m.errorType] = (acc[m.errorType] || 0) + 1;
+    const label = m.errorType === 'answer_wrong' ? '首次作答有误' : /^[a-z0-9_-]+$/i.test(m.errorType) ? '其他错题' : m.errorType;
+    acc[label] = (acc[label] || 0) + 1;
     return acc;
   }, {});
 
@@ -154,9 +145,9 @@ export default function ParentReportPage() {
 
   // Suggestions (v2.6.8: 使用 overallAccuracy 替代旧 correctRate)
   const suggestions: string[] = [];
-  if (overallAccuracy < 60 && state.totalCompleted >= 5) suggestions.push('建议从基础关卡重新巩固，降低难度后再逐步提升。');
-  if (errorTypes['动作词识别错误'] && errorTypes['动作词识别错误'] > 2) suggestions.push('孩子在"加减法关键词"识别上需要加强，可以多做"找动作词"关卡。');
-  if (errorTypes['干扰信息判断错误'] && errorTypes['干扰信息判断错误'] > 1) suggestions.push('孩子容易被题目的无关信息干扰，建议多练习"擦掉废话"关卡。');
+  if (totalAttempts > 0 && overallAccuracy < 60 && state.totalCompleted >= 5) suggestions.push('建议从基础关卡重新巩固，降低难度后再逐步提升。');
+  if (errorTypes['动作词识别错误'] && errorTypes['动作词识别错误'] > 2) suggestions.push('让孩子圈出表示增加或减少的词，再说说数量怎样变化。');
+  if (errorTypes['干扰信息判断错误'] && errorTypes['干扰信息判断错误'] > 1) suggestions.push('读题时先说出问题，再划掉与问题无关的条件。');
   if (state.streak < 3 && state.totalCompleted >= 5) suggestions.push('建议鼓励孩子每天坚持完成关卡任务，养成习惯比数量更重要。');
   if (Object.keys(skillMistakes).length > 0) {
     const topWeak = Object.entries(skillMistakes).sort((a, b) => b[1] - a[1])[0];
@@ -168,32 +159,47 @@ export default function ParentReportPage() {
   if (state.totalCompleted < 5) suggestions.push('刚开始使用，数据积累中。坚持一周后查看详细分析。');
 
   return (
-    <PageContainer>
+    <PageContainer className="family-report">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold text-green-800">📊 家长报告</h1>
+        <h1 className="flex items-center gap-2 text-2xl font-extrabold text-slate-900"><BarChart3 className="text-teal-700" />家长报告</h1>
         <button type="button" aria-label="学习设置" aria-expanded={showSettings} className="grid min-h-11 min-w-11 place-items-center rounded-xl bg-gray-100 hover:bg-gray-200 transition-colors"
           onClick={() => setShowSettings(!showSettings)}>
           <Settings size={20} className="text-gray-600" />
         </button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
+        <a className="rounded-xl bg-teal-800 px-4 py-3 text-white" href="#devices">换设备与离线学习</a>
+        <a className="rounded-xl bg-white px-4 py-3 text-indigo-900" href="/mistakes">查看错题本</a>
+      </div>
       {showSettings && <LearningSettingsPanel settings={settings} courseStatus={courseStatus} onSave={saveParentSettings} onClose={() => setShowSettings(false)} />}
 
-      <AppCard variant="blue">
-        <h2 className="font-extrabold text-blue-950">孩子是怎样做出来的</h2>
+      <section className="case-sheet">
+        <h2 className="font-extrabold text-lg text-slate-900">孩子是怎样做出来的</h2>
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-teal-50 p-4 text-teal-900">
+          <div className="grow">
+            <p className="font-bold">累计首答正确率</p>
+            <p className="text-sm"><strong data-testid="overall-first-answer-accuracy" className="mr-2 text-3xl">{totalAttempts ? overallAccuracy + '%' : '—'}</strong>
+              {totalAttempts ? '第一次答对 ' + correctAttempts + ' / ' + totalAttempts + ' 题' : '完成第一次作答后显示'}</p>
+          </div>
+          {pending > 0 && <a href="/mistakes#practice" className="rounded-xl bg-teal-800 p-3 text-sm font-bold text-white">今天可订正 {pending} 题 →</a>}
+        </div>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             ['independent-mastery-rate', '独立掌握率（新记录）', rate(solvingSummary.independentRate)],
             ['final-correct-rate', '最终正确率', rate(solvingSummary.finalCorrectRate)],
             ['help-dependence-rate', '帮助依赖率', rate(solvingSummary.helpDependenceRate)],
             ['transfer-mastery-rate', '迁移掌握率', rate(solvingSummary.transferMasteryRate)],
-          ].map(([id, label, value]) => <div key={id} className="rounded-xl bg-white/80 p-3 text-center"><p data-testid={id} className="text-2xl font-extrabold text-blue-900">{value}</p><p className="mt-1 text-xs text-slate-600">{label}</p></div>)}
+          ].map(([id, label, value]) => <div key={id} className="rounded-xl bg-slate-50 p-3 text-center"><p data-testid={id} className="text-2xl font-extrabold text-blue-900">{value}</p><p className="mt-1 text-xs text-slate-600">{label}</p></div>)}
         </div>
         <p data-testid="solving-outcomes" className="mt-3 text-sm text-slate-700">独立完成 {solvingSummary.independent} · 辅助完成 {solvingSummary.assisted} · 讲解后待巩固 {solvingSummary.needsReinforcement} · 学习后独立完成变式 {solvingSummary.transferIndependent}/{solvingSummary.transferInstances}</p>
         {helpSkillErrors.length > 0 && <p data-testid="reading-skill-support" className="mt-2 text-sm text-amber-900">互动判断中需要帮助：{helpSkillErrors.map(row => `${row.label} ${row.count} 次`).join(' · ')}。这类判断不记作原题答错。</p>}
         {(state.needsReinforcementQueue?.length ?? 0) > 0 && <p data-testid="reinforcement-queue" className="mt-2 text-sm text-slate-700">待复练 {state.needsReinforcementQueue!.length} 题。到期后优先安排当前年级、当前单元的原题；其他单元记录保留，切回相应单元后复练。</p>}
-        <p data-testid="mastery-evidence-denominator" className="mt-2 text-xs leading-5 text-slate-600">前三项比例按本次升级后有完整帮助证据的 {solvingSummary.resolved - solvingSummary.unknown} 道已结束原题计算，包含看过完整讲解的题。旧版缺少帮助证据的 {solvingSummary.unknown} 题单列为未知，不进入这些比例，也不当作答错。独立掌握要求首次答对且未求助；求助和重试后答对记为辅助完成。变式表现单独统计。求助不会扣除已有积分。</p>
-      </AppCard>
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer py-2 font-bold text-teal-800">重试、求助和变式怎么计算？</summary>
+          <p data-testid="mastery-evidence-denominator" className="mt-2 text-xs leading-5 text-slate-600">前三项比例按有完整帮助记录的 {solvingSummary.resolved - solvingSummary.unknown} 道已结束原题计算，包含看过完整讲解的题。旧版缺少帮助证据的 {solvingSummary.unknown} 题单列为未知，不进入这些比例，也不当作答错。独立掌握要求首次答对且未求助；求助和重试后答对记为辅助完成。变式表现单独统计。求助不会扣除已有积分。</p>
+        </details>
+      </section>
 
       {/* Current grade info */}
       <AppCard variant="purple">
@@ -223,7 +229,7 @@ export default function ParentReportPage() {
       {/* Today */}
       <AppCard variant="green">
         <h2 className="font-extrabold text-gray-800 flex items-center gap-2 mb-4">
-          <Target size={20} className="text-green-600" />今日学习情况
+          <Target size={20} className="text-green-600" />本课与近 7 天
         </h2>
         <div className="grid grid-cols-3 gap-3">
           <div className="text-center p-3 bg-amber-50 rounded-xl">
@@ -231,15 +237,15 @@ export default function ParentReportPage() {
             <div className="text-xs text-gray-500">本课任务完成</div>
           </div>
           <div className="text-center p-3 bg-green-50 rounded-xl">
-            <div data-testid="overall-first-answer-accuracy" className="text-3xl font-extrabold text-green-600">{totalAttempts ? `${overallAccuracy}%` : '—'}</div>
-            <div className="text-xs text-gray-500">累计首答正确率（{correctAttempts}/{totalAttempts}）</div>
+            <div className="text-3xl font-extrabold text-teal-800">{lessonStats.isKnown ? lessonStats.overallAccuracy + '%' : '—'}</div>
+            <div className="text-xs text-slate-600">本课首答正确率（{lessonStats.correctAttempts}/{firstAnswerSamples}）</div>
           </div>
           <div className="text-center p-3 bg-blue-50 rounded-xl">
             <div className="text-3xl font-extrabold text-blue-600">{last7DaysTotalAttempts ? `${last7DaysAccuracy}%` : '—'}</div>
             <div className="text-xs text-gray-500">7日首答正确率（{last7DaysCorrectAttempts}/{last7DaysTotalAttempts}）</div>
           </div>
         </div>
-        <p className="mt-3 text-xs leading-5 text-gray-600">首答正确率按每道题第一次实际提交计算。旧版只保留最终答案的记录无法还原首答，已标为未知且不计入分母；完成率与首答正确率分别显示。</p>
+        <p className="mt-3 text-xs leading-5 text-gray-600">首答正确率按每道题第一次实际提交计算。旧版只保留最终答案的记录无法还原首答，已标为未知且不计入分母；累计和近 7 天的首答包括口算，订正和变式单独记录。</p>
         <div className="mt-3">
           <ProgressBar label="本课六个核心任务进度" value={lessonCompletedTasks} max={lessonTaskTarget}
             color="bg-gradient-to-r from-green-400 to-emerald-400" showPulse={lessonCompletedTasks >= 6} />
@@ -288,7 +294,7 @@ export default function ParentReportPage() {
           <Row label="正确 / 错误" value={<span><span className="text-green-600">{state.correctCount}</span> / <span className="text-red-400">{state.wrongCount}</span></span>} />
           <Row label="连续打卡" value={<StreakDisplay streak={state.streak} size="sm" />} />
           <Row label="可信首答样本" value={`${totalAttempts} 题`} />
-          <Row label="侦探等级" value={<LevelBadge level={state.level} name={levelInfo.name} icon={levelInfo.icon} size="sm" />} />
+          <Row label="侦探等级" value={<LevelBadge level={level} name={levelInfo.name} icon={levelInfo.icon} size="sm" />} />
           <Row label="家庭积分" value={<StarDisplay count={getPointsBalance(state)} size="sm" />} />
           <Row label="获得徽章" value={<span className="font-extrabold text-purple-600">{state.badges.length} 枚</span>} />
         </div>
@@ -306,7 +312,7 @@ export default function ParentReportPage() {
             {Object.entries(errorTypes).sort((a, b) => b[1] - a[1]).map(([type, count]) => (
               <div key={type} className="flex items-center gap-2">
                 <span className="text-sm text-gray-700 flex-1 truncate">{type}</span>
-                <div className="flex-1"><ProgressBar value={count} max={state.wrongCount} color="bg-red-400" /></div>
+                <div className="flex-1"><ProgressBar value={count} max={state.mistakes.length} color="bg-red-400" /></div>
                 <span className="text-xs font-bold text-red-500 w-8 text-right">{count}次</span>
               </div>
             ))}
@@ -491,7 +497,7 @@ export default function ParentReportPage() {
               </div>
               <div className="p-2 bg-white rounded-lg">
                 <div className="text-xs text-gray-500">level（等级）</div>
-                <div className="text-xl font-extrabold text-purple-600">{state.level}</div>
+                <div className="text-xl font-extrabold text-purple-600">{level}</div>
               </div>
               <div className="p-2 bg-white rounded-lg">
                 <div className="text-xs text-gray-500">correctCount（答对总数）</div>
@@ -626,8 +632,7 @@ export default function ParentReportPage() {
         )}
       </AppCard>
 
-      <DataTransferPanel />
-      <OfflineSupport />
+      <div id="devices" className="scroll-mt-4 space-y-4"><DataTransferPanel /><OfflineSupport /></div>
 
       {/* v2.12.0: 口算练习周报 */}
       <AppCard variant="amber">

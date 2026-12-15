@@ -6,7 +6,7 @@
  */
 
 export const APP_VERSION =
-  process.env.NEXT_PUBLIC_APP_VERSION || '2.15.0';
+  process.env.NEXT_PUBLIC_APP_VERSION || '2.16.0';
 
 export const APP_BUILD_TIME =
   process.env.NEXT_PUBLIC_BUILD_TIME || '';
@@ -54,19 +54,8 @@ export async function updateServiceWorkers() {
 export async function clearOldCachesSafely() {
   if (typeof window === 'undefined') return;
 
-  // 清理 Cache Storage
-  if ('caches' in window) {
-    try {
-      const keys = await caches.keys();
-      await Promise.all(keys
-        .filter((key) => key.startsWith('math-detective-shell-') && key !== 'math-detective-shell-v1')
-        .map((key) => caches.delete(key)));
-    } catch (e) {
-      console.warn('[Math Detective] Cache clear failed:', e);
-    }
-  }
-
-  // 更新 Service Worker
+  // 完整离线快照由 Service Worker 在新快照成功提交后回收。
+  // 页面刷新不能删除正在使用或用于故障恢复的快照。
   await updateServiceWorkers();
 }
 

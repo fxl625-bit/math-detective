@@ -15,6 +15,7 @@ interface MultiFieldInputProps {
   onChange: (value: Record<string, string>) => void;
   onSubmit: () => void;
   disabled?: boolean;
+  autoFocus?: boolean;
 }
 
 export function MultiFieldInput({
@@ -23,14 +24,16 @@ export function MultiFieldInput({
   onChange,
   onSubmit,
   disabled = false,
+  autoFocus = true,
 }: MultiFieldInputProps) {
   const refs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const fieldKey = JSON.stringify(fields.map(field => field.id));
 
   useEffect(() => {
     // Auto-focus first field
-    const firstRef = refs.current.get(fields[0]?.id);
-    firstRef?.focus();
-  }, [fields]);
+    const firstRef = refs.current.get(JSON.parse(fieldKey)[0]);
+    if (autoFocus) firstRef?.focus();
+  }, [fieldKey, autoFocus]);
 
   const handleChange = (fieldId: string, v: string) => {
     const field = fields.find(item => item.id === fieldId);
@@ -43,7 +46,7 @@ export function MultiFieldInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent, fieldId: string, index: number) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       e.preventDefault();
       // If this is the last field, submit
       if (index === fields.length - 1) {
@@ -59,7 +62,7 @@ export function MultiFieldInput({
   const allFilled = fields.every(f => (value[f.id] || '').trim());
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {fields.map((field, i) => (
         <div key={field.id} className="space-y-1">
           <label htmlFor={`answer-${field.id}`} className="block text-sm font-bold text-gray-600 text-center">
@@ -72,12 +75,12 @@ export function MultiFieldInput({
               data-testid={`lesson-answer-input-${field.id}`}
               ref={el => { if (el) refs.current.set(field.id, el); }}
               type="text"
-              inputMode={['fraction', 'ratio', 'percent', 'text'].includes(field.kind) ? 'text' : field.kind === 'integer' ? 'numeric' : 'decimal'}
+              inputMode="text"
               value={field.kind === 'percent' ? displayPercentInputValue(value[field.id] || '') : value[field.id] || ''}
               onChange={e => handleChange(field.id, e.target.value)}
               onKeyDown={e => handleKeyDown(e, field.id, i)}
               disabled={disabled}
-              className="w-32 h-14 text-center text-2xl font-extrabold border-2 border-amber-300 rounded-xl focus:border-amber-500 focus:outline-none bg-amber-50"
+              className="w-full max-w-40 min-w-0 h-14 text-center text-2xl font-extrabold border-2 border-amber-300 rounded-xl focus:border-amber-500 focus:outline-none bg-amber-50"
               placeholder="?"
               autoComplete="off"
             />

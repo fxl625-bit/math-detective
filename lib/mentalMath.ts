@@ -43,6 +43,7 @@ export interface MentalMathAnswer {
   finalCorrect?: boolean;
   attempts?: number;
   helpUsed?: boolean;
+  explanationViewedAt?: string;
   /** New sessions retain enough schema to review mistakes after the generator changes. */
   questionSnapshot?: {
     id: string;
@@ -233,7 +234,7 @@ function makeQuestion(operation: BasicOperation, grade: string, index: number, r
       right = operation === 'division' ? fact : other;
       answer = operation === 'division' ? other : fact * other;
       text = `${left} ${SYMBOL[operation]} ${right}`;
-      method = `${fact}×${other}=${fact * other}，乘除法用同一个事实。`;
+      method = operation === 'division' ? '想一想：除数乘几等于被除数？' : '用口诀或把相同的数连加。';
     }
   } else if (grade === 'G3') {
     const hundreds = ri(0, 1) === 1;
@@ -243,7 +244,7 @@ function makeQuestion(operation: BasicOperation, grade: string, index: number, r
     right = operation === 'division' ? other : other;
     answer = operation === 'division' ? factor : factor * other;
     text = `${left} ${SYMBOL[operation]} ${right}`;
-    method = variant ? '把多位数分成整十与个位分别计算。' : '先算非零数字，再按十或百的位值还原。';
+    method = operation === 'division' ? (variant ? '想除数乘几等于被除数，或把被除数拆成几个能整除的数。' : '先算非零部分，再按位值还原商。') : variant ? '把多位数分成整十与个位分别计算。' : '先算非零数字，再按十或百的位值还原。';
   } else if (grade === 'G4') {
     const n = ri(2, 9);
     if (operation === 'addition') {
@@ -253,7 +254,7 @@ function makeQuestion(operation: BasicOperation, grade: string, index: number, r
       method = variant ? '把99看成100−1。' : '先把25与75凑成100。';
     } else if (operation === 'subtraction') {
       left = variant ? 1000 : 500; right = variant ? 398 + n : 198 + n;
-      answer = left - right; text = `${left} − ${right}`; method = '把接近整百的减数拆开，先减整百再补回差额。';
+      answer = left - right; text = `${left} − ${right}`; method = '先减去接近的整百数，再减去减数超过整百的部分。';
     } else if (operation === 'multiplication') {
       left = variant ? 25 : 27 + n; right = variant ? 4 * n : 6;
       answer = variant ? 100 * n : (27 + n) * 6;
@@ -275,9 +276,10 @@ function makeQuestion(operation: BasicOperation, grade: string, index: number, r
       text = `${formatScaled(a, scale)} ${SYMBOL[operation]} ${formatScaled(b, scale)}`;
       method = '对齐小数位，按相同单位相加或相减。';
     } else if (operation === 'multiplication') {
-      left = a / 10; right = b;
-      answer = formatScaled(a * b, 10); text = `${formatScaled(a, 10)} × ${b}`;
-      method = '先算整数积，再确定一位小数。';
+      const scale = variant ? 100 : 10;
+      left = a / scale; right = b;
+      answer = formatScaled(a * b, scale); text = `${formatScaled(a, scale)} × ${b}`;
+      method = variant ? '先算整数积，再按百分位确定小数点。' : '先算整数积，再确定一位小数。';
     } else {
       // Choose an exact finite quotient by constructing the dividend from the answer.
       const quotientTenths = ri(2, 9);
@@ -302,7 +304,7 @@ function makeQuestion(operation: BasicOperation, grade: string, index: number, r
     } else {
       const n = ri(2, 5); left = numerator; right = n;
       answer = fraction(numerator, denominator * n); text = `${numerator}/${denominator} ÷ ${n}`;
-      answerKind = 'fraction'; method = '平均分成n份，分母乘n，再约分。'.replaceAll('n', String(n));
+      answerKind = 'fraction'; method = variant ? '把除以整数改成乘它的倒数，再约分。' : `平均分成${n}份，分母乘份数，再约分。`;
     }
   }
   return { id: `mm_${grade}_${operation}_${index}_${Math.floor(random() * 1e9)}`, operation, left, right, answer, text, method, answerKind };
@@ -328,9 +330,21 @@ export function generateQuestions(
   const allowedRows = rows === null ? null : [...new Set(rows.filter(n => Number.isInteger(n) && n >= 1 && n <= 9))];
 
   const questions: MentalMathQuestion[] = [];
+  const lastText = new Map<BasicOperation, string>();
   for (let i = 0; i < count; i++) {
     const op = operation === 'mixed' ? ops[i % ops.length] : operation;
-    questions.push(makeQuestion(op as BasicOperation, grade, i, random, allowedRows));
+    // Each operation gets its own sequence of variants in mixed practice.
+    const occurrence = operation === 'mixed' ? Math.floor(i / ops.length) : i;
+    const make = (source: () => number) => makeQuestion(op as BasicOperation, grade, occurrence, source, allowedRows);
+    let question = make(random);
+    // Bound retries even when the supplied RNG is constant. The fallback varies
+    // the sample deterministically; tiny learned tables can still repeat.
+    for (let retry = 1; retry <= 8 && question.text === lastText.get(op as BasicOperation); retry++) {
+      let draw = 0;
+      question = make(() => (random() + retry * 0.173 + (++draw) * 0.117) % 1);
+    }
+    questions.push({ ...question, id: `${question.id}_${i}` });
+    lastText.set(op as BasicOperation, question.text);
   }
   return questions;
 }

@@ -1,20 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import { PolyfillScript } from "@/components/PolyfillScript";
 import OfflineSupport from "@/components/OfflineSupport";
 import { APP_VERSION } from "@/lib/appVersion";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "傅星扬的数学侦探",
@@ -24,6 +13,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#f5f8f6",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -41,7 +32,7 @@ export default function RootLayout({
     <html
       lang="zh-CN"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
       <head>
         <meta charSet="utf-8" />
@@ -53,13 +44,13 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className="min-h-full flex flex-col bg-[#fffdf7]"
+        className="min-h-full flex flex-col bg-[#f5f8f6]"
       >
         {/* Must be the FIRST child: polyfills execute synchronously during body parsing.
             This is the only reliable way to ensure they run before any async JS bundle. */}
         <PolyfillScript />
         <OfflineSupport compact />
-        <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))]">
+        <main className="flex-1 app-main">
           {children}
         </main>
         <BottomNav />

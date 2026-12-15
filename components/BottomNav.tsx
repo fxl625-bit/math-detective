@@ -16,8 +16,8 @@ export default function BottomNav() {
   if (pathname === '/play' || pathname?.startsWith('/play/') || pathname === '/mental-math' || pathname?.startsWith('/mental-math/')) return null;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white border-t-2 border-amber-200 z-30 safe-area-bottom">
-      <div className="mx-auto flex min-h-16 max-w-lg items-center justify-around">
+    <nav aria-label="主导航" className="site-nav fixed bottom-0 left-0 right-0 bg-white z-30 safe-area-bottom">
+      <div className="mx-auto flex min-h-16 max-w-3xl items-center justify-around">
         {navItems.map((item) => {
           const isActive = pathname === item.href ||
             (item.href !== '/' && pathname.startsWith(item.href));
@@ -28,15 +28,15 @@ export default function BottomNav() {
               key={item.href}
               href={item.href}
               aria-current={isActive ? 'page' : undefined}
-              className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 ${
+              className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 ${
                 isActive
-                  ? 'bg-amber-50 text-amber-700'
-                  : 'text-gray-400 hover:text-amber-500'
+                  ? 'bg-teal-50 text-teal-800'
+                  : 'text-slate-600 hover:text-teal-800'
               }`}
             >
               <Icon
                 size={22}
-                fill={isActive ? 'currentColor' : 'none'}
+                fill={isActive ? '#a7ead9' : 'none'}
                 strokeWidth={isActive ? 2.5 : 2}
               />
               <span className="whitespace-nowrap text-xs font-semibold">

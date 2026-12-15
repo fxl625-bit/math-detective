@@ -75,12 +75,26 @@ function YuanJiaoInput({
   const [jiao, setJiao] = useState(parsed.jiao);
   const yuanRef = useRef<HTMLInputElement>(null);
   const jiaoRef = useRef<HTMLInputElement>(null);
+  const lastEmitted = useRef(value);
+
+  useEffect(() => {
+    if (value !== lastEmitted.current) {
+      const next = parseYuanJiao(value);
+      setYuan(next.yuan);
+      setJiao(next.jiao);
+      lastEmitted.current = value;
+    }
+  }, [value]);
 
   useEffect(() => {
     if (autoFocus) yuanRef.current?.focus();
   }, [autoFocus]);
 
-  const emit = (y: string, j: string) => onChange(formatYuanJiaoValue(y, j));
+  const emit = (y: string, j: string) => {
+    const next = formatYuanJiaoValue(y, j);
+    lastEmitted.current = next;
+    onChange(next);
+  };
 
   const handleYuanChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const v = e.target.value.replace(/[^0-9]/g, '');
@@ -95,14 +109,10 @@ function YuanJiaoInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent, field: 'yuan' | 'jiao') => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       e.preventDefault();
-      onSubmit();
-    }
-    // Auto-advance from yuan to jiao on digit entry
-    if (field === 'yuan' && e.key >= '0' && e.key <= '9' && yuan.length >= 1) {
-      // Already has enough digits, jump to jiao
-      setTimeout(() => jiaoRef.current?.focus(), 50);
+      if (field === 'yuan') jiaoRef.current?.focus();
+      else onSubmit();
     }
   };
 
@@ -112,6 +122,7 @@ function YuanJiaoInput({
         <div className="flex items-center gap-2">
           <input
             ref={yuanRef}
+            aria-label="金额，元"
             type="text"
             inputMode="numeric"
             value={yuan}
@@ -127,6 +138,7 @@ function YuanJiaoInput({
         <div className="flex items-center gap-2">
           <input
             ref={jiaoRef}
+            aria-label="金额，角"
             type="text"
             inputMode="numeric"
             value={jiao}
@@ -208,7 +220,7 @@ function DecimalYuanInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       e.preventDefault();
       onSubmit();
     }
@@ -219,6 +231,7 @@ function DecimalYuanInput({
       <div className="flex items-center justify-center gap-2">
         <input
           ref={inputRef}
+          aria-label="金额，元"
           type="text"
           inputMode="decimal"
           value={value}

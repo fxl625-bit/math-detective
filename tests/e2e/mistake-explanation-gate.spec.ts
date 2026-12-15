@@ -21,4 +21,9 @@ test('viewing a mistake solution locks correction and reward until the next day,
   expect(restored.reviewExplanationViews).toEqual(viewed.reviewExplanationViews);
   expect(restored.answerAttempts).toBe(viewed.answerAttempts);
   expect(restored.pointsWallet).toEqual(viewed.pointsWallet);
+  await page.goto('/play');
+  await expect(page.getByTestId('full-explanation')).toBeVisible();
+  await expect(page.getByTestId('submit-answer')).toHaveCount(0);
+  await expect(page.getByTestId('start-transfer')).toBeVisible();
+  expect((await readIndependentGame(page)).needsReinforcementQueue).toHaveLength(1);
 });

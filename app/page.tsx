@@ -1,18 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BarChart3, BookOpen, Calculator, Check, Coins, Gift, Play, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BadgeCheck, BookOpenCheck, Calculator, Check, ChevronRight, Coins, Compass, Flame, Footprints, Gift, Lightbulb, MapPinned, Search, Settings2, Shirt, TabletSmartphone, Trophy } from 'lucide-react';
+import CaseHarbor from '@/components/CaseHarbor';
+import AchievementMedal from '@/components/rewards/AchievementMedal';
+import { getEquippedLook } from '@/data/avatarItems';
+import { getPracticeCount } from '@/lib/mistakeReview';
 import { useGameState } from '@/hooks/useGameState';
 import DetectiveMascot from '@/components/DetectiveMascot';
-import LevelBadge from '@/components/LevelBadge';
-import PageContainer from '@/components/layout/PageContainer';
 import LearningSettingsPanel from '@/components/LearningSettingsPanel';
-import { getLevelInfo, getStorageRecoveryStatus, getWeekStreakStatus } from '@/lib/storage';
-import { getTodayLesson, getCurrentStep, hasLessonStarted } from '@/lib/lessonPlanner';
-import { normalizeLearningSettingsFromParent } from '@/lib/learningSettings';
+import { getDateString, getLevelInfo, getStorageRecoveryStatus, getWeekStreakStatus } from '@/lib/storage';
+import { getTodayLesson, getCurrentStep, hasLessonStarted, resolveEffectiveLessonSettings } from '@/lib/lessonPlanner';
 import { learningUnits } from '@/lib/curriculum/learningPath';
 import { getPointsBalance } from '@/lib/familyPoints';
-import { getDetectiveLevel } from '@/lib/achievements';
+import { getAchievementProgress, getDetectiveLevel } from '@/lib/achievements';
 import type { LearningSettings, TodayLesson } from '@/lib/types';
 
 const gradeNames: Record<LearningSettings['grade'], string> = {
@@ -20,7 +21,7 @@ const gradeNames: Record<LearningSettings['grade'], string> = {
 };
 const roleNames: Record<string, string> = {
   due_review: '热身回顾', current_concept: '学会方法', same_skill_variant: '换个问法',
-  application: '生活应用', stretch: '提高挑战', olympiad: '思维探案（奥数）',
+  application: '生活应用', stretch: '提高挑战', olympiad: '奥数探案',
 };
 
 function settingsFromLesson(lesson: TodayLesson, current: LearningSettings): LearningSettings {
@@ -57,10 +58,18 @@ export default function DashboardPage() {
   const [mounted, setMounted] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [checkinMessage, setCheckinMessage] = useState('');
-  const settings = useMemo(() => normalizeLearningSettingsFromParent(state.parentSettings), [state.parentSettings]);
-  const defaultUnit = learningUnits.find((unit) => unit.grade === settings.grade);
-  const displaySettings = settings.unitId ? settings : { ...settings, unitId: defaultUnit?.id ?? null };
-  useEffect(() => setMounted(true), []);
+  const displaySettings = useMemo(() => resolveEffectiveLessonSettings(state).settings, [state]);
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    setMounted(true);
+    const checkDay = () => {
+      const now = new Date();
+      if (getDateString(now) !== getDateString(today)) { setToday(now); setCheckinMessage(''); }
+    };
+    const timer = window.setInterval(checkDay, 30_000);
+    window.addEventListener('pageshow', checkDay);
+    return () => { window.clearInterval(timer); window.removeEventListener('pageshow', checkDay); };
+  }, [today]);
 
   if (!mounted) {
     return <div className="flex min-h-[55vh] items-center justify-center px-4"><div className="text-center"><div className="mb-3 text-4xl" aria-hidden="true">🔍</div><p className="font-bold text-amber-800">小侦探正在准备课程…</p></div></div>;
@@ -78,116 +87,122 @@ export default function DashboardPage() {
   const courseStatus = lessonDone ? 'completed' : courseStarted ? 'in-progress' : 'not-started';
   const weekStatus = getWeekStreakStatus(state);
   const storageRecovery = getStorageRecoveryStatus();
-  const configuredUnit = learningUnits.find((unit) => unit.id === displaySettings.unitId);
   const activeUnit = learningUnits.find((unit) => unit.id === lessonSettings.unitId);
 
-  function checkIn() {
-    const result = claimDailyCheckin();
-    setCheckinMessage(result.ok ? '签到完成，获得 0.5 积分。' : result.message);
-  }
+  const balance = getPointsBalance(state);
+  const checkedIn = state.lastCheckinDate === getDateString(today)
+    || state.pointsWallet?.ledger.some(entry => entry.actionId === 'checkin:' + getDateString(today));
+  const pending = getPracticeCount(state);
+  const medals = getAchievementProgress(state);
+  const nextMedal = medals.filter(medal => !medal.unlocked)
+    .sort((a, b) => b.current / b.target - a.current / a.target || a.target - b.target)[0];
+  const medalTasks = {
+    unique_questions: '道不同的题', active_days: '天练习', corrected_questions: '道错题订正',
+    independent_first_try: '道独立首答', challenge_questions: '道提高或奥数题', distinct_skills: '种不同的方法',
+  };
+  const pathIcons = [Footprints, Lightbulb, Compass, MapPinned, BadgeCheck, Trophy];
+  const lessonTitle = activeUnit?.title ?? '今日数学任务';
+  const extraCount = Math.min(30, Math.max(0, displaySettings.dailyGoal - 6));
+  const resumeIndex = lesson.steps.findIndex(step => step.id === currentStep?.id);
+  const stage = currentStep?.transfer?.status === 'pending' || currentStep?.transfer?.status === 'answering'
+    ? '继续相似题' : currentStep?.solving?.phase === 'explanation' || currentStep?.solving?.phase === 'review'
+      ? '继续看讲解' : courseStarted ? '继续第 ' + (Math.max(0, resumeIndex) + 1) + ' 题' : '开始今日任务';
 
-  return (
-    <PageContainer className="max-w-6xl space-y-3 sm:space-y-6" bottomPadding>
-      <header className="flex items-center justify-between gap-2 rounded-2xl border border-amber-100 bg-white px-3 py-2 shadow-sm sm:rounded-3xl sm:px-6 sm:py-4">
-        <div className="min-w-0">
-          <p className="hidden text-sm font-bold text-amber-700 sm:block">数学侦探训练站</p>
-          <h1 className="text-lg font-extrabold tracking-tight text-stone-900 sm:mt-1 sm:text-3xl">🔍 傅星扬的数学侦探</h1>
-          <p className="mt-0.5 text-xs text-stone-600 sm:mt-1 sm:text-sm">看清线索，想出方法。</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span data-testid="points-balance" className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-sm font-bold text-amber-900 sm:px-3 sm:py-2"><Coins size={16} />{getPointsBalance(state)} 积分</span>
-          <span className="hidden sm:inline-flex"><LevelBadge level={detectiveLevel} name={levelInfo.name} icon={levelInfo.icon} /></span>
-        </div>
-      </header>
-
-      {storageRecovery && (
-        <div role="alert" data-testid="storage-recovery-warning" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
-          <p className="font-bold">{storageRecovery === 'corrupt' ? '本机学习数据读取损坏' : '浏览器本机存储暂不可用'}</p>
-          <p className="mt-1 text-sm">{storageRecovery === 'corrupt'
-            ? '原始数据已保留，恢复前不会用空白数据覆盖。请先备份或恢复可读取的数据。'
-            : '当前无法读取或保存学习记录。请检查浏览器存储权限后重试；未保存的练习不会计入记录。'}</p>
-        </div>
-      )}
-
-      <section className="rounded-2xl border border-amber-200 bg-white px-3 py-3 shadow-sm sm:rounded-3xl sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700 sm:text-xs">当前学习范围</p>
-            <p className="mt-0.5 truncate text-sm font-extrabold text-stone-900 sm:mt-1 sm:text-lg">{gradeNames[settings.grade]}{configuredUnit ? ` · ${configuredUnit.title}` : ' · 学习单元未指定'}</p>
-          </div>
-          <button data-testid="learning-settings-toggle" type="button" aria-expanded={settingsOpen} aria-controls="learning-settings-panel" onClick={() => setSettingsOpen((value) => !value)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2 text-sm font-bold text-amber-900 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 sm:min-h-12 sm:gap-2 sm:px-4">
-            <Settings2 size={17} />设置
-          </button>
-        </div>
-        <SettingsSummary current={displaySettings} lessonSettings={lessonSettings} courseStatus={courseStatus} lessonScopeKnown={lessonScopeKnown} />
-        {settingsOpen && <div id="learning-settings-panel" className="mt-4"><LearningSettingsPanel settings={displaySettings} courseStatus={courseStatus} onSave={saveParentSettings} onClose={() => setSettingsOpen(false)} /></div>}
-      </section>
-
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <section aria-labelledby="today-lesson-title" className="rounded-3xl border border-amber-200 bg-gradient-to-br from-white via-white to-amber-50 p-4 shadow-sm sm:p-7">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-amber-700">今日训练 · {lesson.date}</p>
-              <h2 id="today-lesson-title" className="mt-1 text-2xl font-extrabold text-stone-900 sm:text-3xl">{activeUnit?.title ?? '今日数学任务'}</h2>
-              <p className="mt-1 text-sm text-stone-600">{lessonDone ? '本课任务已全部完成。' : currentStep ? `接下来：${currentStep.title}` : '准备好开始今天的练习。'}</p>
-            </div>
-            <div className="shrink-0"><DetectiveMascot mood={lessonDone ? 'excited' : 'happy'} showMessage={false} size="md" /></div>
-          </div>
-
-          <div data-testid="lesson-progress" className="mt-3 sm:mt-6">
-            <div className="flex items-center justify-between text-sm font-bold text-stone-700"><span>本课任务进度</span><span>{completedCount} / {lesson.steps.length}</span></div>
-            <div className="mt-2 h-3 overflow-hidden rounded-full bg-amber-100" role="progressbar" aria-label="本课任务进度" aria-valuenow={completedCount} aria-valuemin={0} aria-valuemax={lesson.steps.length}>
-              <div className="h-full rounded-full bg-amber-500 transition-[width]" style={{ width: `${lesson.steps.length ? Math.round(completedCount / lesson.steps.length * 100) : 0}%` }} />
-            </div>
-          </div>
-
-          {!lessonDone ? (
-            <a data-testid="start-lesson" href="/play" className="mt-4 flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-amber-600 px-5 py-3 text-lg font-extrabold text-white shadow-sm hover:bg-amber-700 focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-amber-700 sm:mt-6">
-              <Play size={23} fill="currentColor" />{completedCount > 0 ? `继续第 ${completedCount + 1} 题` : '开始今日任务'}<ArrowRight size={21} />
+  return <div className="case-home">
+    <header className="case-header">
+      <div className="case-brand">
+        <span className="brand-mark"><Search size={24} strokeWidth={3}/></span>
+        <div><h1>傅星扬的数学侦探</h1><a href="/rewards#honors">{levelInfo.name} · {medals.filter(m => m.unlocked).length} 枚勋章 <ChevronRight size={14}/></a></div>
+      </div>
+      <div className="case-controls">
+        <a data-testid="points-balance" className="case-coins" href="/rewards#points"><Coins size={20}/>{balance} 积分</a>
+        <button data-testid="learning-settings-toggle" type="button" aria-label="设置" aria-expanded={settingsOpen}
+          aria-controls="learning-settings-panel" onClick={() => setSettingsOpen(value => !value)}>
+          <Settings2 size={21}/><span>设置</span>
+        </button>
+      </div>
+    </header>
+    {storageRecovery && <div role="alert" data-testid="storage-recovery-warning" className="mb-4 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
+      <p className="font-bold">{storageRecovery === 'corrupt' ? '本机学习数据读取损坏' : '浏览器本机存储暂不可用'}</p>
+      <p className="mt-1 text-sm">{storageRecovery === 'corrupt'
+        ? '原始数据已保留，恢复前不会用空白数据覆盖。请先备份或恢复可读取的数据。'
+        : '当前无法读取或保存学习记录。请检查浏览器存储权限后重试。'}</p>
+    </div>}
+    {settingsOpen && <div id="learning-settings-panel" className="mb-4">
+      <LearningSettingsPanel settings={displaySettings} courseStatus={courseStatus} onSave={saveParentSettings} onClose={() => setSettingsOpen(false)} />
+    </div>}
+    <SettingsSummary current={displaySettings} lessonSettings={lessonSettings} courseStatus={courseStatus} lessonScopeKnown={lessonScopeKnown} />
+    <div className="case-grid">
+      <div className="case-main">
+        <section aria-labelledby="today-lesson-title" className="case-banner">
+          <CaseHarbor/>
+          <div className="case-intro">
+            <p className="case-kicker"><Compass size={16}/>{lessonScopeKnown ? gradeNames[lessonSettings.grade] : '之前的课程'} · {lessonDone ? '任务完成' : lesson.date === getDateString(today) ? '今日探案' : '上次的任务'}</p>
+            <h2 id="today-lesson-title">{lessonTitle}</h2>
+            <p className="case-subtitle">{lessonDone ? '今日课程已完成' : currentStep ? '第 ' + (resumeIndex + 1) + ' 关 · ' + (roleNames[currentStep.role || ''] || currentStep.title) : '准备出发'}</p>
+            <a className="case-cta" data-testid={lessonDone ? 'extra-practice' : 'start-lesson'}
+              href={lessonDone ? (extraCount ? '/mental-math?count=' + extraCount : '/mental-math') : '/play'}>
+              {lessonDone ? (extraCount ? '自选加练 ' + extraCount + ' 题' : '自选口算练习') : stage}
+              <ArrowRight size={20} strokeWidth={3}/>
             </a>
-          ) : (
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-green-200 bg-green-50 p-4">
-              <p className="inline-flex items-center gap-2 font-bold text-green-800"><ShieldCheck size={20} />今日课程已完成</p>
-              <a href={settings.dailyGoal > 6 ? `/mental-math?count=${Math.min(30, Math.max(1, settings.dailyGoal - 6))}` : '/mental-math'} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-green-300 bg-white px-4 font-bold text-green-800 hover:bg-green-100">
-                {settings.dailyGoal > 6 ? `自选加练 ${Math.min(30, settings.dailyGoal - 6)} 题` : '自选口算练习'}<ArrowRight size={17} />
-              </a>
-            </div>
-          )}
-
-          <ol className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-3">
+          </div>
+          <a className="case-partner" href="/rewards#wardrobe" aria-label="给小狐换装">
+            <DetectiveMascot {...getEquippedLook(state)} mood={lessonDone ? 'excited' : 'happy'} showMessage={false} size="lg"/>
+            <span><Shirt size={15}/>换装</span>
+          </a>
+        </section>
+        <section className="trail-sheet" data-testid="lesson-progress">
+          <div className="trail-heading"><h2>今日路线</h2>
+            <span role="progressbar" aria-label="本课任务进度" aria-valuenow={completedCount} aria-valuemin={0} aria-valuemax={lesson.steps.length}>{completedCount} / {lesson.steps.length} 关</span>
+          </div>
+          <ol className="case-trail">
             {lesson.steps.map((step, index) => {
               const done = step.status === 'completed';
-              const active = step.status === 'current';
-              const label = roleNames[step.role ?? ''] ?? step.title;
-              return <li key={step.id} className={`flex min-h-12 items-center gap-2 rounded-xl border px-2 py-2 sm:min-h-14 sm:gap-3 sm:px-3 ${done ? 'border-green-200 bg-green-50 text-green-900' : active ? 'border-amber-400 bg-amber-50 font-bold text-amber-950 ring-1 ring-amber-300' : 'border-stone-200 bg-white text-stone-500'}`}>
-                <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${done ? 'bg-green-600 text-white' : active ? 'bg-amber-500 text-white' : 'bg-stone-100 text-stone-600'}`}>{done ? <Check size={17} /> : index + 1}</span>
-                <span className="text-sm">{label}</span>
+              const active = currentStep?.id === step.id && !lessonDone;
+              const Icon = done ? Check : pathIcons[index] || Search;
+              return <li key={step.id} aria-current={active ? 'step' : undefined} className={done ? 'trail-done' : active ? 'trail-now' : ''}>
+                <span className="trail-stop"><Icon size={23} strokeWidth={2.5}/></span>
+                <span>{roleNames[step.role || ''] || step.title}</span>
                 <span className="sr-only">{done ? '已完成' : active ? '进行中' : '未开始'}</span>
               </li>;
             })}
           </ol>
         </section>
-
-        <aside className="space-y-4">
-          <section className="rounded-3xl border border-orange-100 bg-white p-4 shadow-sm" aria-labelledby="weekly-title">
-            <h2 id="weekly-title" className="font-extrabold text-stone-900">学习日历</h2>
-            <p className="mt-1 text-sm text-stone-600">连续学习 {state.streak} 天</p>
-            <div className="mt-3 grid grid-cols-7 gap-1" aria-label="最近一周学习记录">
-              {weekStatus.map((done, index) => <span key={index} className={`grid aspect-square place-items-center rounded-lg text-xs font-bold ${done ? 'bg-orange-100 text-orange-800' : 'bg-stone-100 text-stone-400'}`} aria-label={`第${index + 1}天${done ? '已学习' : '未记录'}`}>{done ? '✓' : '·'}</span>)}
-            </div>
-            <button type="button" onClick={checkIn} className="mt-4 min-h-11 w-full rounded-xl border border-orange-200 bg-orange-50 px-3 font-bold text-orange-900 hover:bg-orange-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-orange-600">每日签到 · +0.5 积分</button>
-            {checkinMessage && <p role="status" className="mt-2 text-center text-xs text-stone-600">{checkinMessage}</p>}
-          </section>
-
-          <nav aria-label="更多学习入口" className="rounded-3xl border border-stone-200 bg-white p-2 shadow-sm">
-            <a href="/mental-math" className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-stone-700 hover:bg-amber-50"><Calculator size={19} className="text-amber-700" />口算练习</a>
-            <a href="/mistakes" className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-stone-700 hover:bg-blue-50"><BookOpen size={19} className="text-blue-700" />错题本</a>
-            <a href="/rewards" className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-stone-700 hover:bg-pink-50"><Gift size={19} className="text-pink-700" />奖励中心</a>
-            <a href="/parent-report" className="flex min-h-12 items-center gap-3 rounded-2xl px-3 text-sm font-semibold text-stone-700 hover:bg-green-50"><BarChart3 size={19} className="text-green-700" />家长报告</a>
-          </nav>
-          <p className="px-2 text-center text-xs leading-5 text-stone-500">学习记录保存在这台设备，可通过数据备份转移。</p>
-        </aside>
+        <div className="case-library">
+          <a href="/mistakes" className="case-shortcut"><span><BookOpenCheck/></span><div><strong>错题本</strong>
+            <p>{pending ? '今天可以订正 ' + pending + ' 道' : state.mistakes.length ? '回顾做过的题' : '还没有错题'}</p></div><ChevronRight/></a>
+          <a href="/mental-math?count=5" className="case-shortcut"><span><Calculator/></span><div><strong>口算练习</strong><p>来一组 5 题热热身</p></div><ChevronRight/></a>
+        </div>
       </div>
-    </PageContainer>
-  );
+      <aside className="case-aside">
+        <section className="case-week" aria-labelledby="weekly-title">
+          <div className="trail-heading"><h2 id="weekly-title">学习日历</h2><span><Flame size={18}/>近 7 天练了 {weekStatus.filter(Boolean).length} 天</span></div>
+          <div className="case-days" aria-label="最近一周学习记录">
+            {weekStatus.map((done, index) => {
+              const date = new Date(today);
+              date.setDate(today.getDate() + index - 6);
+              return <span key={index} className={done ? 'did-practice' : ''} aria-current={index === 6 ? 'date' : undefined}
+                aria-label={getDateString(date) + (done ? '已学习' : '未记录')}>
+                {index === 6 ? '今天' : '日一二三四五六'[date.getDay()]}<b>{done ? <Check size={17} strokeWidth={3}/> : date.getDate()}</b>
+              </span>;
+            })}
+          </div>
+          <button type="button" className="case-checkin" disabled={checkedIn}
+            onClick={() => { const result = claimDailyCheckin(); setCheckinMessage(result.message); }}>
+            {checkedIn ? <><Check size={18}/>每日签到 · 今天已领取</> : <><Gift size={19}/>每日签到 · +0.5 积分</>}
+          </button>
+          {checkinMessage && <p role="status" className="mt-2 text-center text-sm text-teal-900">{checkinMessage}</p>}
+        </section>
+        <a className="case-medal" href="/rewards#honors">
+          <AchievementMedal rarity={nextMedal?.rarity || 'legendary'} iconKey={nextMedal?.iconKey || 'spark'} size={56}/>
+          <div><p>{nextMedal ? '下一枚勋章' : '全部勋章已点亮'}</p><h2>{nextMedal?.name || '我的荣誉馆'}</h2>
+            {nextMedal && <p>还差 {nextMedal.target - nextMedal.current} {medalTasks[nextMedal.currentMetric]}</p>}</div><ChevronRight size={18}/>
+        </a>
+        <a className="case-wallet" href="/rewards#points"><Gift size={21}/><div><strong>家庭奖励</strong>
+          <p>{balance < 15 ? '再攒 ' + (15 - balance) + ' 积分就能申请' : '可申请 ' + Math.floor(balance / 15) + ' 次奖励'}</p>
+          <div><span style={{ width: Math.min(100, balance / 15 * 100) + '%' }}/></div></div><ChevronRight size={18}/></a>
+        <a href="/parent-report#devices" className="case-device"><TabletSmartphone size={17}/>记录保存在本机 · 换设备与离线学习<ChevronRight size={15}/></a>
+      </aside>
+    </div>
+  </div>;
 }

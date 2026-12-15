@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Question, LessonStep } from '@/lib/types';
 import { getQuestionById } from '@/data/questions';
 import { AnswerInputRouter } from '@/components/lesson/AnswerInputRouter';
@@ -8,6 +8,8 @@ import { inferAnswerSchema } from '@/lib/answerSchema';
 import { buildReasoningTasks } from '@/lib/independentSolving';
 import type { LessonAction, LessonActionPayload } from '@/lib/lessonTransaction';
 import AppButton from '@/components/ui/AppButton';
+import { formatAnswer, isAnswerComplete } from '@/lib/answerPresentation';
+import Scratchpad from './Scratchpad';
 import AppCard from '@/components/ui/AppCard';
 
 interface IndependentQuestionProps {
@@ -20,12 +22,6 @@ interface IndependentQuestionProps {
 }
 
 type AnswerValue = string | Record<string, string>;
-
-function hasValue(value: AnswerValue): boolean {
-  return typeof value === 'string'
-    ? value.trim().length > 0
-    : Object.values(value).some(part => part.trim().length > 0);
-}
 
 function serializeAnswer(value: AnswerValue): string {
   return typeof value === 'string' ? value.trim() : JSON.stringify(value);
@@ -52,6 +48,20 @@ export default function IndependentQuestion({
   const isOriginalCorrect = (evidence?.phase === 'review' && evidence.finalCorrect) || legacyReview;
   const transferQuestion = transfer?.questionId ? getQuestionById(transfer.questionId) : undefined;
 
+  const schema = question.answerSchema || inferAnswerSchema(question);
+  const transferSchema = transferQuestion && (transferQuestion.answerSchema || inferAnswerSchema(transferQuestion));
+  const solvedAnswer = formatAnswer(question.subAnswers?.length
+    ? Object.fromEntries(question.subAnswers.map(field => [field.id, field.answer])) : question.answer, schema);
+  const activeTask = !helpPaused && (evidence?.hintCount ?? 0) > (evidence?.helpTaskIndex ?? 0);
+  const helpPanel = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (activeTask && !isExplained && !isOriginalCorrect && helpPanel.current) {
+      helpPanel.current.scrollIntoView({ block: 'center' });
+    } else if (isExplained || isOriginalCorrect || helpPaused) {
+      window.scrollTo(0, 0);
+    }
+  }, [activeTask, isExplained, isOriginalCorrect, transfer?.status, helpPaused]);
+
   function createPayload(questionId = question.id, extra: LessonActionPayload = {}): LessonActionPayload {
     return { questionId, actionId: `${Date.now()}-${Math.random().toString(36).slice(2)}`, ...extra };
   }
@@ -66,18 +76,22 @@ export default function IndependentQuestion({
     const transferResolved = transfer?.status === 'correct' || transfer?.status === 'deferred';
     const unavailable = Boolean(transfer?.unavailableReason);
     if (transfer?.status === 'pending' || transfer?.status === 'answering') {
-      if (!transferQuestion) {
+      if (!transferQuestion || !transferSchema) {
         return <AppCard variant="amber"><p>这道题的变式题暂时不可用，已记为待复练。</p><AppButton data-testid="defer-transfer" variant="primary" size="lg" fullWidth onClick={() => onAction('defer_transfer', createPayload(transfer.questionId, { questionInstanceId: transfer.questionInstanceId }), 'TransferUnavailable')}>继续下一题</AppButton></AppCard>;
       }
       return (
         <section className="space-y-4" aria-label="迁移练习">
-          <AppCard variant="purple"><p className="font-bold">试试用刚才的想法解决这道新题</p><p className="mt-2" data-testid="lesson-question-prompt">{transferQuestion.text}</p></AppCard>
-          <AppCard>
+          <div className="case-sheet">
+            <p className="mb-2 font-bold text-indigo-800">试试用刚才的想法解决这道新题</p>
+            <p className="case-question" data-testid="lesson-question-prompt">{transferQuestion.text}</p>
+            <Scratchpad key={transfer.questionInstanceId || transferQuestion.id} />
+          </div>
+          <div className="case-sheet">
             <form onSubmit={event => { event.preventDefault(); submitTransfer(); }}>
-              <AnswerInputRouter schema={transferQuestion.answerSchema || inferAnswerSchema(transferQuestion)} value={transferAnswer} onChange={setTransferAnswer} onSubmit={submitTransfer} disabled={disabled} />
-              <AppButton data-testid="submit-answer" variant="success" size="lg" fullWidth type="submit" disabled={!hasValue(transferAnswer) || disabled}>提交答案</AppButton>
+              <AnswerInputRouter schema={transferSchema} value={transferAnswer} onChange={setTransferAnswer} onSubmit={submitTransfer} disabled={disabled} />
+              <AppButton data-testid="submit-answer" variant="success" size="lg" fullWidth type="submit" disabled={!isAnswerComplete(transferAnswer, transferSchema) || disabled}>提交答案</AppButton>
             </form>
-          </AppCard>
+          </div>
           {transfer?.status === 'answering' && transfer.solving.attemptCount > 0 && transfer.solving.finalCorrect === false && <p role="status" className="text-amber-700">再看看新题中的数量关系，可以继续尝试，也可以先安排复练。</p>}
           <AppButton data-testid="defer-transfer" variant="secondary" size="lg" fullWidth disabled={disabled} onClick={() => onAction('defer_transfer', createPayload(transferQuestion.id, { questionInstanceId: transfer.questionInstanceId }), 'TransferDeferred')}>先继续，安排复练</AppButton>
         </section>
@@ -91,7 +105,7 @@ export default function IndependentQuestion({
             <p className="mt-2 whitespace-pre-line text-gray-700">{question.explanation || question.answerSentence || '回到题目中的已知条件，按照题目要求逐步求出答案。'}</p>
             {question.answerSentence && question.answerSentence !== question.explanation && <p className="mt-2 text-gray-700">{question.answerSentence}</p>}
             <SolutionWalkthrough question={question} />
-            <p className="mt-3 font-bold text-green-800">答案：{String(question.answer)}</p>
+            <p className="mt-3 font-bold text-green-800">答案：{solvedAnswer}</p>
           </AppCard>
         </section>
         {transferResolved ? (
@@ -114,7 +128,7 @@ export default function IndependentQuestion({
       <section className="space-y-4">
         <AppCard variant="green">
           <h2 className="font-extrabold text-green-800" data-testid="question-review">回答正确！</h2>
-          <p className="mt-2">答案：{String(question.answer)}</p>
+          <p className="mt-2">答案：{solvedAnswer}</p>
           {question.explanation && <p data-testid="review-explanation" className="mt-2 text-gray-700">{question.explanation}</p>}
           {question.answerSentence && <p data-testid="review-answer-sentence" className="mt-2 font-bold text-green-800">{question.answerSentence}</p>}
           <SolutionWalkthrough question={question} />
@@ -143,14 +157,14 @@ export default function IndependentQuestion({
   const canReveal = !isExplained;
 
   function submitOriginal() {
-    if (!hasValue(answer) || disabled || submitLock.current) return;
+    if (!isAnswerComplete(answer, schema) || disabled || submitLock.current) return;
     submitLock.current = true;
     onSubmitAnswer(serializeAnswer(answer), question.id);
     window.setTimeout(() => { submitLock.current = false; }, 300);
   }
 
   function submitTransfer() {
-    if (!transferQuestion || !transfer || !hasValue(transferAnswer) || disabled || submitTransferLock.current) return;
+    if (!transferQuestion || !transfer || !isAnswerComplete(transferAnswer, transferSchema) || disabled || submitTransferLock.current) return;
     submitTransferLock.current = true;
     onAction('submit_transfer', createPayload(transferQuestion.id, {
       questionInstanceId: transfer.questionInstanceId,
@@ -161,22 +175,22 @@ export default function IndependentQuestion({
 
   return (
     <section className="space-y-4" aria-label="独立作答">
-      <AppCard variant="amber">
-        <p className="text-base leading-relaxed text-gray-800" data-testid="lesson-question-prompt">{question.text}</p>
-        <p className="mt-2 text-xs text-gray-500">{helpActive ? '正在使用帮助，仍可随时回到原题作答。' : '你可以先独立作答，也可以在需要时寻求帮助。'}</p>
-        <p className="mt-1 text-xs text-gray-500" data-testid="mastery-status">{(evidence?.hintCount ?? 0) > 0 ? '使用帮助中' : '独立作答中'}</p>
-      </AppCard>
+      <div className="case-sheet">
+        <p className="mb-2 font-bold text-sm text-teal-800" data-testid="mastery-status">{(evidence?.hintCount ?? 0) > 0 ? '使用帮助中' : '独立作答中'}</p>
+        <p className="case-question" data-testid="lesson-question-prompt">{question.text}</p>
+        <Scratchpad key={step.questionInstanceId || question.id} />
+      </div>
       {evidence && evidence.attemptCount > 0 && evidence.finalCorrect === false && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">还不对，换个方法再试一次。你可以修改答案后重新提交。</p>}
-      <AppCard>
-        <label className="mb-2 block text-sm font-bold text-gray-600">✏️ 写下你的答案</label>
+      <div className="case-sheet">
+        <p className="mb-2 text-sm font-bold text-slate-700">写下你的答案</p>
         <form onSubmit={event => { event.preventDefault(); submitOriginal(); }}>
-          <AnswerInputRouter schema={question.answerSchema || inferAnswerSchema(question)} value={answer} onChange={setAnswer} onSubmit={submitOriginal} disabled={disabled} />
-          <AppButton data-testid="submit-answer" variant="success" size="lg" fullWidth type="submit" disabled={!hasValue(answer) || disabled}>提交答案</AppButton>
+          <AnswerInputRouter schema={schema} value={answer} onChange={setAnswer} onSubmit={submitOriginal} disabled={disabled} />
+          <AppButton data-testid="submit-answer" variant="success" size="lg" fullWidth type="submit" disabled={!isAnswerComplete(answer, schema) || disabled}>提交答案</AppButton>
         </form>
-      </AppCard>
+      </div>
       {helpActive && task && (
         <AppCard variant="purple">
-          <h2 className="mb-3 font-extrabold text-purple-800">想一想</h2>
+          <h2 ref={helpPanel} className="mb-3 font-extrabold text-purple-800">想一想</h2>
           <p className="mb-3" data-testid="help-task">{task.prompt}</p>
           <div className="space-y-2">
             {visibleTaskOptions?.map(option => (
@@ -199,7 +213,8 @@ export default function IndependentQuestion({
         {canRequestHelp && <AppButton data-testid="request-help" variant="secondary" size="lg" fullWidth disabled={disabled} onClick={() => { if (onAction('request_help', createPayload(), 'RequestIndependentHelp')) { setHelpPaused(false); setSelectedOption(''); } }}>我需要帮助</AppButton>}
         {helpTaskUnlocked && !helpPaused && <AppButton data-testid="return-to-answer" variant="secondary" size="lg" fullWidth disabled={disabled} onClick={() => { setSelectedOption(''); setHelpPaused(true); }}>回到原题继续尝试</AppButton>}
         {helpTaskUnlocked && helpPaused && <AppButton data-testid="continue-help" variant="secondary" size="lg" fullWidth disabled={disabled} onClick={() => setHelpPaused(false)}>继续这一步帮助</AppButton>}
-        {canReveal && <AppButton data-testid="reveal-explanation" variant="ghost" size="lg" fullWidth disabled={disabled} onClick={() => onAction('reveal_explanation', createPayload(), 'RevealExplanation')}>这题我不会，查看完整讲解</AppButton>}
+        {canReveal && <AppButton data-testid="reveal-explanation" variant="ghost" size="sm" fullWidth disabled={disabled} onClick={() => onAction('reveal_explanation', createPayload(), 'RevealExplanation')}>这题我不会，查看完整讲解</AppButton>}
+        {canReveal && <p className="text-center text-xs text-slate-600">看讲解后要换题练习，原题会记为待巩固。</p>}
       </div>
     </section>
   );

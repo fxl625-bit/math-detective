@@ -55,7 +55,7 @@ function getMetricValues(state: AchievementStateInput): Record<AchievementDefini
   // The earliest attempt within each actual question instance decides first-try credit.
   const attemptsByInstance = new Map<string, LearningEvent[]>();
   for (const event of events) {
-    if (event.eventType !== 'attempt_submitted' || !event.questionId) continue;
+    if (event.eventType !== 'attempt_submitted' || event.source === 'transfer' || !event.questionId) continue;
     const instanceKey = event.questionInstanceId || event.questionId;
     attemptsByInstance.set(instanceKey, [...(attemptsByInstance.get(instanceKey) || []), event]);
   }

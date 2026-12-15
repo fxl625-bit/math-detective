@@ -112,6 +112,16 @@ function safeReadLocalStorageRaw(key: string): string | null {
   }
 }
 
+function readBackupLesson(learningState: Record<string, unknown>): Record<string, unknown> | null {
+  const snapshot = learningState.lastCommittedLesson;
+  if (snapshot !== undefined && snapshot !== null) {
+    if (typeof snapshot !== 'object' || Array.isArray(snapshot)) throw new Error('本机课程记录无效，备份已中止');
+    return snapshot as Record<string, unknown>;
+  }
+  // A revision without the primary snapshot records a reset on the source device.
+  return learningState.lessonPersistenceRevision ? null : safeReadLocalStorage(LS_KEYS.todayLesson) as Record<string, unknown> | null;
+}
+
 // ========== 获取设备信息 ==========
 
 function getDeviceInfo(): ExportDeviceInfo {
@@ -190,9 +200,11 @@ export function createDataSnapshot(): ExportPayload {
   if (!learningState || typeof learningState !== 'object' || Array.isArray(learningState)) {
     throw new Error('未找到有效的本机学习数据，未生成备份文件');
   }
-  const todayLesson = safeReadLocalStorage(LS_KEYS.todayLesson) as Record<string, unknown> | null;
-  const stateVersionRaw = safeReadLocalStorageRaw(LS_KEYS.stateVersion) || '';
-  const appVersionInStorage = safeReadLocalStorageRaw(LS_KEYS.appVersion) || '';
+  const todayLesson = readBackupLesson(learningState);
+  const embeddedVersion = learningState.version;
+  const stateVersion = typeof embeddedVersion === 'number' && Number.isSafeInteger(embeddedVersion) && embeddedVersion > 0
+    ? String(embeddedVersion)
+    : safeReadLocalStorageRaw(LS_KEYS.stateVersion) || safeReadLocalStorageRaw(LS_KEYS.appVersion) || 'unknown';
 
   // 从 learningState 中提取子字段（继续深拷贝）
   const mistakes = Array.isArray(learningState?.mistakes)
@@ -239,7 +251,7 @@ export function createDataSnapshot(): ExportPayload {
     appName: 'Math Detective',
     appVersion: APP_VERSION,
     exportedAt,
-    stateVersion: stateVersionRaw || appVersionInStorage || 'unknown',
+    stateVersion,
     deviceInfo: getDeviceInfo(),
     data,
   };

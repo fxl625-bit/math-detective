@@ -12,8 +12,14 @@ import WardrobePanel from '@/components/rewards/WardrobePanel';
 import { getUnlockedItems, getAvatarItemById } from '@/data/avatarItems';
 import ParentPasswordGate from '@/components/ParentPasswordGate';
 import { clearParentAccess, grantParentAccess, isParentAccessGranted, useParentAccess } from '@/hooks/useParentAccess';
+import type { ProgressReset } from '@/lib/resetProgress';
 
 type Tab = 'points' | 'honors' | 'wardrobe' | 'parent';
+const childTabs = ['points', 'honors', 'wardrobe'] as const;
+function childTabFromHash(): typeof childTabs[number] {
+  const hash = window.location.hash.slice(1);
+  return childTabs.find(tab => tab === hash) || 'points';
+}
 type RewardDraft = Pick<ParentReward, 'name' | 'description' | 'icon' | 'enabled'>;
 
 const rewardIdeas: RewardDraft[] = [
@@ -38,7 +44,7 @@ function RewardEditor({ value, draft, onSave, onCancel }: { value?: ParentReward
   const [description, setDescription] = useState(initial?.description || '');
   const [icon, setIcon] = useState(initial?.icon || '🎁');
   const [enabled, setEnabled] = useState(initial?.enabled ?? true);
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4"><form role="dialog" aria-modal="true" aria-labelledby="reward-editor-title" onSubmit={event => { event.preventDefault(); if (name.trim()) onSave({ name: name.trim(), description: description.trim(), icon, enabled, cost: 15 }); }} className="w-full space-y-3 rounded-t-3xl bg-white p-5 sm:max-w-lg sm:rounded-3xl">
+  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4"><form role="dialog" aria-modal="true" aria-labelledby="reward-editor-title" onSubmit={event => { event.preventDefault(); if (name.trim()) onSave({ name: name.trim(), description: description.trim(), icon, enabled, cost: 15 }); }} className="max-h-[95dvh] w-full overflow-y-auto overscroll-contain space-y-3 rounded-t-3xl bg-white p-5 sm:max-w-lg sm:rounded-3xl">
     <h2 id="reward-editor-title" className="text-xl font-extrabold text-slate-950">{value ? '编辑家庭奖励' : '新增家庭奖励'}</h2>
     <p className="text-sm text-slate-600">奖励说明会显示在申请卡片上；申请成本统一为 15 积分。</p>
     <label className="block text-sm font-bold">奖励名称<input autoFocus value={name} onChange={event => setName(event.target.value)} maxLength={80} required className="mt-1 min-h-11 w-full rounded-xl border border-slate-300 px-3" /></label>
@@ -59,7 +65,17 @@ export default function RewardsPage() {
   const [editor, setEditor] = useState<ParentReward | null | undefined>(undefined);
   const [editorDraft, setEditorDraft] = useState<RewardDraft | undefined>(undefined);
   const [message, setMessage] = useState('');
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    const applyHash = () => {
+      clearParentAccess();
+      setShowGate(false);
+      setTab(childTabFromHash());
+    };
+    applyHash();
+    setMounted(true);
+    window.addEventListener('hashchange', applyHash);
+    return () => window.removeEventListener('hashchange', applyHash);
+  }, []);
   useEffect(() => {
     if (!parentAuthed) {
       setEditor(undefined); setEditorDraft(undefined); setShowPasswordChange(false);
@@ -72,7 +88,33 @@ export default function RewardsPage() {
 
   function enterParent() {
     grantParentAccess();
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
     setShowGate(false); setTab('parent');
+  }
+
+  function selectTab(next: Tab) {
+    if (next === 'parent') {
+      if (!isParentAccessGranted()) { setShowGate(true); return; }
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    } else {
+      if (tab === 'parent') clearParentAccess();
+      setShowGate(false);
+      window.history.replaceState(null, '', `#${next}`);
+    }
+    setTab(next);
+  }
+
+  function runReset(scope: ProgressReset) {
+    const prompts = {
+      today: '重置今日课程？当前课程进度将丢弃，答题历史和积分保留，今天已领取的积分不能重复领取。',
+      learning: '清空学习进度？课程、答题、错题、口算、掌握度和学习统计将永久清除。家长设置、密码和积分账本保留。',
+      all: '恢复游戏初始状态？学习记录、装扮和奖励设置将恢复初始状态。家长密码、积分账本及同日领取限制保留。此操作不可撤销。',
+    };
+    if (!isParentAccessGranted()) { setMessage('家长验证已过期，请重新验证。'); return; }
+    if (!window.confirm(prompts[scope])) return;
+    if (!isParentAccessGranted()) { setMessage('家长验证已过期，请重新验证。'); return; }
+    const ok = scope === 'today' ? resetTodayLesson() : scope === 'learning' ? clearLearningProgress() : resetAllState();
+    setMessage(ok ? '重置已保存。' : '重置未保存，请检查浏览器存储后重试。');
   }
 
   function saveReward(reward: Omit<ParentReward, 'id' | 'createdAt'>) {
@@ -142,7 +184,7 @@ export default function RewardsPage() {
 
   return <PageContainer className="max-w-5xl space-y-4">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-indigo-700">侦探奖励中心</p><h1 className="text-2xl font-black text-slate-950 sm:text-3xl">奖励与侦探档案</h1><p className="mt-1 text-sm text-slate-600">积分来自真实学习和家长记录；荣誉与装扮按学习进度解锁。</p></div>{parentAuthed && <button type="button" className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => { clearParentAccess(); setShowGate(false); setShowPasswordChange(false); setTab('points'); }}>退出家长区</button>}</header>
-    <nav aria-label="奖励中心分区" className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 bg-white p-1 sm:gap-2">{tabItems.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => { if (item.id === 'parent' && !parentAuthed) { setShowGate(true); return; } if (item.id !== 'parent' && tab === 'parent') { clearParentAccess(); setShowGate(false); } setTab(item.id); }} className={`flex min-h-12 items-center justify-center gap-1 rounded-xl px-1 text-sm font-bold sm:gap-2 sm:px-3 ${tab === item.id ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-indigo-50'}`}>{item.icon}<span>{item.label}</span></button>)}</nav>
+    <nav aria-label="奖励中心分区" className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 bg-white p-1 sm:gap-2">{tabItems.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => selectTab(item.id)} className={`flex min-h-12 items-center justify-center gap-1 rounded-xl px-1 text-sm font-bold sm:gap-2 sm:px-3 ${tab === item.id ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-indigo-50'}`}>{item.icon}<span>{item.label}</span></button>)}</nav>
 
     {tab === 'points' && <FamilyPointsPanel state={state} getState={getState} commitGameState={commitGameState} rewards={rewards} parentAuthed={parentAuthed} />}
     {tab === 'honors' && <div className="space-y-4"><DetectiveStage state={state} size="large" /><MedalGallery state={state} /></div>}
@@ -157,7 +199,7 @@ export default function RewardsPage() {
         <p className="mt-1 text-sm text-amber-900">选一个想法后可自行修改名称和说明。它只是草稿，保存前不会加入奖励列表，也不代表家长已经承诺兑现。</p>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{rewardIdeas.map(idea => <button key={idea.name} type="button" data-testid={`reward-idea-${idea.name}`} onClick={() => { setEditorDraft(idea); setEditor(null); }} className="flex min-h-14 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 text-left text-sm font-bold text-slate-800 hover:border-amber-500 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700"><span aria-hidden="true" className="text-xl">{idea.icon}</span><span>{idea.name}</span></button>)}</div>
       </section>
-      <div className="border-t border-slate-200 pt-4"><h3 className="font-bold text-slate-900">高级工具</h3><p className="mt-1 text-xs text-slate-600">家长密码仅用于此浏览器的本地家长操作区，不代表服务器身份验证。</p><div className="mt-3 grid gap-2 sm:grid-cols-3"><button type="button" className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => { if (isParentAccessGranted() && window.confirm('重置今天的课程进度？') && isParentAccessGranted()) resetTodayLesson(); }}>重置今日课程</button><button type="button" className="min-h-11 rounded-xl border border-amber-300 px-3 text-sm font-bold text-amber-900" onClick={() => { if (isParentAccessGranted() && window.confirm('清空所有学习记录？此操作不可撤销。') && isParentAccessGranted()) clearLearningProgress(); }}>清空学习进度</button><button type="button" className="min-h-11 rounded-xl border border-rose-300 px-3 text-sm font-bold text-rose-800" onClick={() => { if (isParentAccessGranted() && window.confirm('恢复全部初始状态？此操作不可撤销。') && isParentAccessGranted()) resetAllState(); }}>全部重置</button></div><button type="button" className="mt-3 min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => { if (isParentAccessGranted()) clearParentGateAttempts(); }}>清空家长区进入记录</button></div>
+      <div className="border-t border-slate-200 pt-4"><h3 className="font-bold text-slate-900">高级工具</h3><p className="mt-1 text-xs text-slate-600">家长密码仅用于此浏览器的本地家长操作区，不代表服务器身份验证。</p><div className="mt-3 grid gap-2 sm:grid-cols-3"><button type="button" className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => runReset('today')}>重置今日课程</button><button type="button" className="min-h-11 rounded-xl border border-amber-300 px-3 text-sm font-bold text-amber-900" onClick={() => runReset('learning')}>清空学习进度</button><button type="button" className="min-h-11 rounded-xl border border-rose-300 px-3 text-sm font-bold text-rose-800" onClick={() => runReset('all')}>全部重置</button></div><button type="button" className="mt-3 min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => { if (isParentAccessGranted()) clearParentGateAttempts(); }}>清空家长区进入记录</button></div>
     </section></div>}
 
     {showGate && <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4"><div role="dialog" aria-modal="true" aria-label="家长密码验证" className="max-h-[95dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-4 sm:max-w-lg sm:rounded-3xl sm:p-5"><ParentPasswordGate onSuccess={enterParent} onCancel={() => setShowGate(false)} /></div></div>}

@@ -43,10 +43,10 @@ export function IntegerInput({
     if (autoFocus) inputRef.current?.focus();
   }, [autoFocus]);
 
-  const resolvedInputMode = inputMode || (decimal ? 'decimal' : 'numeric');
+  const resolvedInputMode = allowExpression || allowNegative ? 'text' : inputMode || (decimal ? 'decimal' : 'numeric');
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let v = e.target.value;
+    let v = e.target.value.replace(/[０-９．－]/g, char => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
 
     if (resolvedInputMode === 'numeric' && !allowExpression) {
       // Filter to digits and negative sign
@@ -61,26 +61,27 @@ export function IntegerInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       e.preventDefault();
       onSubmit();
     }
   };
 
   return (
-    <div className="flex items-center justify-center gap-2">
+    <div className="flex min-w-0 flex-wrap items-center justify-center gap-2">
       <input
         ref={inputRef}
         aria-label="答案"
         data-testid="lesson-answer-input"
         name="answer"
-        type={resolvedInputMode === 'text' ? 'text' : 'text'}
+        type="text"
         inputMode={resolvedInputMode === 'text' ? 'text' : resolvedInputMode}
         value={value}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         disabled={disabled}
-        className="w-32 h-16 text-center text-2xl font-extrabold border-2 border-amber-300 rounded-xl focus:border-amber-500 focus:outline-none bg-amber-50"
+        className={'w-full min-w-0 h-16 text-center font-extrabold border-2 border-amber-300 rounded-xl focus:border-amber-500 focus:outline-none bg-amber-50 ' +
+          (resolvedInputMode === 'text' ? 'max-w-sm text-lg' : 'max-w-40 text-2xl')}
         placeholder={placeholder}
         autoComplete="off"
       />

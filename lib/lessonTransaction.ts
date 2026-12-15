@@ -23,8 +23,8 @@ import { grantDailyRewardOnce, markDailyRewardShown } from './rewardSystem';
 import { isSolvingEvidence } from './solvingValidation';
 import { summarizeSolving } from './solvingMetrics';
 import { allQuestions } from '@/data/questions';
+import { questionLearningMetadata } from '@/data/questions/progression';
 import { createSolvingEvidence, buildReasoningTasks, evaluateReasoningTask, selectTransferQuestion, type SolvingEvidence } from './independentSolving';
-import { normalizeLearningSettingsFromParent } from './learningSettings';
 
 // ========== v2.6.6: Ranking 答案校验 ==========
 
@@ -362,10 +362,20 @@ function handleSolvingAction(lesson: TodayLesson, gameState: GameState, step: Le
   if (action === 'start_transfer') {
     if (step.solving?.phase !== 'explanation' || !step.solving.fullExplanationViewedBeforeSolve) return noChangeResult(lesson, gameState, 'explanation must be viewed first', source);
     if (step.transfer) return noChangeResult(lesson, gameState, 'transfer already selected', source);
-    const original = getQuestionById(step.questionId); if (!original) return noChangeResult(lesson, gameState, 'original question missing', source);
-    const settings = normalizeLearningSettingsFromParent(gameState.parentSettings);
-    const unitId = settings.unitId ?? (lesson.settingSnapshot?.grade === settings.grade ? lesson.settingSnapshot.unitId : null);
-    const selection = selectTransferQuestion(original, allQuestions, { ...settings, unitId });
+    const original = getQuestionById(step.questionId);
+    if (!original) return noChangeResult(lesson, gameState, 'original question missing', source);
+    const snapshot = lesson.settingSnapshot ?? step.settingSnapshot;
+    const legacyScope = (lesson as TodayLesson & {
+      curriculumSnapshot?: { unitId?: string | null; learnedTableRange?: number[] | null };
+    }).curriculumSnapshot;
+    const sourceUnit = original.gradeBand === 'G2'
+      ? questionLearningMetadata.find(item => item.questionId === original.id)?.unitId
+      : undefined;
+    const unitId = snapshot?.unitId ?? legacyScope?.unitId ?? sourceUnit ?? null;
+    const learnedRows = snapshot?.learnedTableRange !== undefined ? snapshot.learnedTableRange : legacyScope?.learnedTableRange;
+    const selection = selectTransferQuestion(original, allQuestions, original.gradeBand === 'G2' ? {
+      grade: original.gradeBand, unitId, learnedTableRange: Array.isArray(learnedRows) ? learnedRows : null,
+    } : undefined);
     const transfer = selection.kind === 'matched' ? { questionId: selection.questionId,
       questionInstanceId: `${originalInstance}:transfer:${selection.questionId}`, parentQuestionInstanceId: originalInstance,
       status: 'pending' as const, solving: createSolvingEvidence() } : { questionId: step.questionId,
@@ -551,7 +561,7 @@ function handleSubmitAnswer(
       errorType: 'answer_wrong',
       date: new Date().toISOString(),
       retriedCorrect: false,
-      instanceId: currentStep.questionInstanceId,
+      instanceId: eventInstanceId,
     });
   }
   nextGameState = {

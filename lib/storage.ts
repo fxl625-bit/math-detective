@@ -39,7 +39,7 @@ function isValidMistakeReviewAttempts(value: unknown): boolean {
     && Number.isSafeInteger(item.pointsDeltaUnits) && item.pointsDeltaUnits >= 0);
 }
 
-export function loadState(): GameState {
+export function loadState(options: { readOnly?: boolean } = {}): GameState {
   if (typeof window === 'undefined') return { ...DEFAULT_GAME_STATE };
   let raw: string | null = null;
   try {
@@ -87,6 +87,7 @@ export function loadState(): GameState {
       || parsedRecord.unlockedAvatarItemIds.some(id => typeof id !== 'string'))) {
       throw new Error('unlocked avatar item list is corrupt');
     }
+    state.mistakes = mergeMistakeInstances(state.mistakes);
     const previouslyUnlocked = Array.isArray(state.unlockedAvatarItemIds) ? state.unlockedAvatarItemIds : [];
     const legacyUnlocked = parsedRecord.pointsWallet === undefined
       ? getLegacyQualifiedItems(state).map(item => item.id)
@@ -196,7 +197,7 @@ export function loadState(): GameState {
     }
 
     // Persist only a real migration/change. Reading state is otherwise idempotent.
-    if (stableSerialize(state) !== stableSerialize(parsedRecord)) {
+    if (!options.readOnly && stableSerialize(state) !== stableSerialize(parsedRecord)) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch { storageRecoveryStatus = 'unavailable'; }
@@ -333,7 +334,35 @@ export function checkBadges(state: GameState): string[] {
 
 // ========== 错题 ==========
 
+/** Keep the first submission, even when a prior version saved one card per retry. */
+export function mergeMistakeInstances(records: MistakeRecord[]): MistakeRecord[] {
+  const seen = new Map<string, number>();
+  const result: MistakeRecord[] = [];
+  for (const row of records) {
+    if (!row.instanceId) { result.push(row); continue; }
+    const key = JSON.stringify([row.questionId, row.instanceId]);
+    const index = seen.get(key);
+    if (index === undefined) {
+      seen.set(key, result.length);
+      result.push(row);
+      continue;
+    }
+    const first = result[index];
+    const corrected = row.reviewStatus === 'corrected' || first.reviewStatus === 'corrected';
+    const earliest = Date.parse(row.date) < Date.parse(first.date) ? row : first;
+    result[index] = {
+      ...earliest,
+      retriedCorrect: corrected || first.retriedCorrect || row.retriedCorrect,
+      reviewStatus: corrected ? 'corrected' : first.reviewStatus ?? row.reviewStatus,
+      correctedAt: first.correctedAt || row.correctedAt,
+    };
+  }
+  return result;
+}
+
 export function addMistake(state: GameState, record: MistakeRecord): GameState {
+  if (record.instanceId && state.mistakes.some(item =>
+    item.questionId === record.questionId && item.instanceId === record.instanceId)) return state;
   return {
     ...state,
     mistakes: [...state.mistakes, record],
@@ -536,7 +565,7 @@ export function calculateAccuracy(state: { correctCount: number; answerAttempts:
 export function getAccuracyStats(state: GameState): import('./types').AccuracyStats {
   const records = state.attemptRecords || [];
   const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const sevenDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
   const todayStr = getDateString();
   const orderedAttempts = (state.learningEvents || []).map((event, index) => ({ event, index }))
     .filter(({ event }) => event.eventType === 'attempt_submitted' && event.source !== 'transfer')
@@ -603,19 +632,23 @@ export function formatAccuracy(accuracy: number): string {
 
 // ========== 7天打卡状态 ==========
 
-export function getWeekStreakStatus(state: GameState): boolean[] {
-  const today = getDateString();
-  const playedToday = (state.learningEvents || []).some(event => event.eventType === 'attempt_submitted' && event.timestamp.slice(0, 10) === today)
-    || (state.attemptRecords || []).some(record => record.submittedAt.slice(0, 10) === today)
-    || (state.mentalMathRecords || []).some(session => session.date === today && session.totalQuestions > 0)
-    || (state.lastPlayDate === today && state.completedToday > 0);
-  const result: boolean[] = [];
-  for (let i = 6; i >= 0; i--) {
-    if (i === 0) {
-      result.push(playedToday);
-    } else {
-      result.push(playedToday && state.streak > i);
-    }
+export function getWeekStreakStatus(state: GameState, now = new Date()): boolean[] {
+  const days = new Set<string>();
+  function addTimestamp(value: string) {
+    const date = new Date(value);
+    if (Number.isFinite(date.getTime())) days.add(getDateString(date));
   }
-  return result;
+  for (const event of state.learningEvents || []) {
+    if (event.eventType === 'attempt_submitted' || event.eventType === 'mistake_review_submitted'
+      || event.eventType === 'help_task_submitted') addTimestamp(event.timestamp);
+  }
+  for (const record of state.attemptRecords || []) addTimestamp(record.submittedAt);
+  for (const session of state.mentalMathRecords || []) if (session.totalQuestions > 0) days.add(session.date);
+  for (const review of state.mistakeReviewAttempts || []) addTimestamp(review.submittedAt);
+  if (state.completedToday > 0) days.add(state.lastPlayDate);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + index - 6);
+    return days.has(getDateString(date));
+  });
 }

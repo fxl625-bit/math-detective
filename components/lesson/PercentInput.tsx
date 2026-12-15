@@ -30,13 +30,13 @@ export function PercentInput({ value, onChange, onSubmit, disabled = false, auto
             if (isValidPercentEntry(event.target.value)) onChange(serializePercentAnswer(event.target.value));
           }}
           onKeyDown={event => {
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
               event.preventDefault();
               onSubmit();
             }
           }}
           disabled={disabled}
-          className="w-32 h-16 text-center text-2xl font-extrabold border-2 border-amber-300 rounded-xl focus:border-amber-500 focus:outline-none bg-amber-50"
+          className="w-full max-w-40 min-w-0 h-16 text-center text-2xl font-extrabold border-2 border-amber-300 rounded-xl focus:border-amber-500 focus:outline-none bg-amber-50"
           placeholder="如 92 或 135.3"
           autoComplete="off"
         />

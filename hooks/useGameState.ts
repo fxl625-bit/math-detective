@@ -21,9 +21,10 @@ import { handleAppVersionUpgrade, UPGRADE_TOAST_MESSAGE } from '@/lib/versionUpg
 import { questions as allQuestions } from '@/data/questions';
 import { updateLearningSettingsState } from '@/lib/learningSettings';
 import { ensurePointsState, claimCheckin, addParentPoints as applyParentPoints, requestReward as applyRewardRequest, resolveRedemption as applyRedemptionResolution, type PointsResult, type ParentPointsInput, type RewardRequestInput, type RedemptionResolutionInput } from '@/lib/familyPoints';
-import { submitMistakeReview as applyMistakeReview, type MistakeReviewInput, type MistakeReviewResult } from '@/lib/mistakeReview';
+import { getReviewRecordId, submitMistakeReview as applyMistakeReview, type MistakeReviewInput, type MistakeReviewResult } from '@/lib/mistakeReview';
 import { appendUniqueEvent, createEventIdentity } from '@/lib/learningEvents';
 import { buildMentalMathLearningEvents, buildMentalMathMistakes, type MentalMathSession } from '@/lib/mentalMath';
+import { resetProgress, type ProgressReset } from '@/lib/resetProgress';
 
 let globalState: GameState | null = null;
 let listeners: Array<(s: GameState) => void> = [];
@@ -31,6 +32,18 @@ let listeners: Array<(s: GameState) => void> = [];
 function notify(state: GameState) {
   globalState = state;
   listeners.forEach((fn) => fn(state));
+}
+
+function handleExternalState(event: StorageEvent) {
+  if (event.key !== null && event.key !== 'math-detective-state') return;
+  try {
+    if (event.storageArea !== window.localStorage) return;
+    // Read the latest snapshot without writing migrations back to other tabs.
+    const current = loadState({ readOnly: true });
+    if (!getStorageRecoveryStatus()) notify(normalizeStats(current));
+  } catch {
+    // Keep the last displayed snapshot when storage is unavailable.
+  }
 }
 
 function latestState(): GameState {
@@ -102,9 +115,11 @@ export function useGameState() {
   });
 
   useEffect(() => {
+    if (listeners.length === 0) window.addEventListener('storage', handleExternalState);
     listeners.push(setState);
     return () => {
       listeners = listeners.filter((fn) => fn !== setState);
+      if (listeners.length === 0) window.removeEventListener('storage', handleExternalState);
     };
   }, []);
 
@@ -234,56 +249,31 @@ export function useGameState() {
 
   // ========== 重置功能 ==========
 
-  const resetTodayLesson = useCallback(() => {
-    update((s) => ({
-      ...s,
-      completedToday: 0,
-      lastPlayDate: '',
-    }));
-    if (typeof window !== 'undefined') {
-      try { localStorage.removeItem('math-detective-today-lesson'); } catch { /* ignore */ }
+  const performReset = useCallback((scope: ProgressReset): boolean => {
+    if (typeof window === 'undefined') return false;
+    const current = latestState();
+    if (getStorageRecoveryStatus()) return false;
+    const next = ensurePointsState(resetProgress(current, scope));
+    const key = 'math-detective-today-lesson';
+    let mirror: string | null;
+    try {
+      mirror = localStorage.getItem(key);
+      localStorage.removeItem(key);
+    } catch {
+      return false;
     }
+    if (!saveState(next)) {
+      // Restore the old mirror if the authoritative snapshot could not be saved.
+      try { if (mirror !== null) localStorage.setItem(key, mirror); } catch { /* storage unavailable */ }
+      return false;
+    }
+    notify(next);
+    return true;
   }, []);
 
-  const clearLearningProgress = useCallback(() => {
-    update((s) => ({
-      ...s,
-      stars: 0,
-      streak: 0,
-      lastPlayDate: '',
-      completedToday: 0,
-      totalCompleted: 0,
-      correctCount: 0,
-      wrongCount: 0,
-      answerAttempts: 0,       // v2.6.8: 修复遗漏重置，根除正确率分母膨胀
-      attemptRecords: [],       // v2.6.8: 清空答题记录
-      level: 1,
-      badges: [],
-      completedQuestions: [],
-      mistakes: [],
-      resumeCards: 1,
-      lastStreakCheckDate: '',
-      skillMistakes: {},
-    }));
-    if (typeof window !== 'undefined') {
-      try { localStorage.removeItem('math-detective-today-lesson'); } catch { /* ignore */ }
-    }
-  }, []);
-
-  const resetAllState = useCallback(() => {
-    const fresh: GameState = {
-      ...DEFAULT_GAME_STATE,
-      parentRewards: DEFAULT_PARENT_REWARDS.map((r, i) => ({
-        ...r,
-        id: `pr_default_${i}`,
-        createdAt: new Date().toISOString(),
-      })),
-    };
-    if (typeof window !== 'undefined') {
-      try { localStorage.removeItem('math-detective-today-lesson'); } catch { /* ignore */ }
-    }
-    update(() => fresh);
-  }, []);
+  const resetTodayLesson = useCallback(() => performReset('today'), [performReset]);
+  const clearLearningProgress = useCallback(() => performReset('learning'), [performReset]);
+  const resetAllState = useCallback(() => performReset('all'), [performReset]);
 
   const restoreDefaultParentRewards = useCallback(() => {
     update((s) => {
@@ -426,8 +416,13 @@ export function useGameState() {
       knownMistakeInstances.add(mistake.instanceId);
       return true;
     });
+    const reviewExplanationViews = { ...current.reviewExplanationViews };
+    for (const mistake of mistakes) {
+      const answer = session.answers.find(item => item.questionId === mistake.questionId);
+      if (answer?.explanationViewedAt) reviewExplanationViews[getReviewRecordId(mistake)] = answer.explanationViewedAt;
+    }
     return commitGameState({
-      ...current,
+      ...current, reviewExplanationViews,
       childProfileId: identity.childProfileId,
       deviceId: identity.deviceId,
       mentalMathRecords: [...records, session],

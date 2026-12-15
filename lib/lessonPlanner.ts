@@ -108,7 +108,7 @@ function stableSerialize(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
-function resolveEffectiveLessonSettings(state: GameState): {
+export function resolveEffectiveLessonSettings(state: GameState): {
   settings: ReturnType<typeof normalizeLearningSettingsFromParent>;
   unitSource: 'manual' | 'default_for_grade' | 'unknown';
 } {
@@ -610,8 +610,7 @@ export function safeNormalizeLesson(lesson: TodayLesson | null): TodayLesson | n
                 awardedAt: undefined,
               };
               const repaired: TodayLesson = { ...lesson, steps: repairedSteps, currentStepIndex: currentIdx };
-              saveTodayLesson(repaired);
-              return repaired;
+              return saveTodayLesson(repaired) || repaired;
             } else {
               const reason = `当前 ${current.role || '未知角色'} 题目 ${current.questionId} 不可用于新练习，且本单元暂未找到同类替代题。`;
               const coreGapReasons = [...new Set([...(lesson.coreGapReasons || []), reason])];
@@ -798,27 +797,15 @@ export function getTodayLesson(): TodayLesson {
   // 尝试从 localStorage 读取已保存的今日课程
   if (typeof window !== 'undefined') {
     try {
-      const saved = localStorage.getItem('math-detective-today-lesson');
       const persistedSnapshot = loadState();
-      const savedLesson: TodayLesson | null = saved ? JSON.parse(saved) : null;
-      const snapshotLesson = persistedSnapshot.lastCommittedLesson || null;
-      const snapshotStarted = !!snapshotLesson && snapshotLesson.completed !== true && hasLessonStarted(snapshotLesson);
-      const sameLifecycle = !!snapshotLesson && !!savedLesson
-        && snapshotLesson.lessonId === savedLesson.lessonId;
-      const snapshotWins = !!snapshotLesson && (
-        (sameLifecycle && (snapshotLesson.persistenceRevision || 0) > (savedLesson?.persistenceRevision || 0))
-        || (!savedLesson && (snapshotLesson.date === today || snapshotStarted))
-        || (!!savedLesson && snapshotLesson.date !== savedLesson.date && snapshotStarted)
-        || (!!savedLesson && snapshotLesson.date === today && savedLesson.date !== today)
-      );
-      const parsed: TodayLesson | null = snapshotWins ? snapshotLesson : savedLesson;
+      const parsed = readPersistedTodayLesson(persistedSnapshot);
       if (parsed) {
 
         // v2.10.2: Enhanced version check — auto-invalidate old/safe lessons
         const version = (parsed as any).generatedByVersion;
         const generatorVersion = (parsed as any).generatorVersion || 0;
         const lessonSemester = (parsed as any).curriculumSnapshot?.semester;
-        const state = loadState();
+        const state = persistedSnapshot;
         const settings = resolveEffectiveLessonSettings(state).settings;
         const expectedSignature = createLessonSignature({
           settings,
@@ -856,8 +843,9 @@ export function getTodayLesson(): TodayLesson {
           if (safe && (safe.date === today || hasStartedCourse)) {
             // 自动修复后重新保存
             if (stableSerialize(safe) !== stableSerialize(parsed)) {
-              saveTodayLesson(safe);
+              return (safe.persistenceRevision || 0) > (parsed.persistenceRevision || 0) ? safe : saveTodayLesson(safe) || safe;
             }
+            if (persistedSnapshot.lastCommittedLesson) restoreLessonMirror(safe);
             if (typeof window !== 'undefined') {
               console.log('[getTodayLesson] Reusing existing lesson, version:', version);
             }
@@ -877,8 +865,7 @@ export function getTodayLesson(): TodayLesson {
   const profile = getLearningProfile();
   const generated = buildDailyLesson(profile, state.completedQuestions, state.mistakes);
   const lesson = safeNormalizeLesson(generated) || generated;
-  saveTodayLesson(lesson);
-  return lesson;
+  return saveTodayLesson(lesson) || lesson;
 }
 
 // ========== 按关卡类型选题（v2.6 P0修复：增加类型严格校验） ==========
@@ -1121,7 +1108,9 @@ export function buildDailyLesson(
     trainingMode: fullState.parentSettings.trainingMode,
     schoolHarder: fullState.parentSettings.schoolHarder,
   });
-  const lessonId = `${today}-${hashSignature(lessonSignature)}`;
+  const generation = Number.isSafeInteger(fullState.lessonGeneration) && (fullState.lessonGeneration || 0) > 0
+    ? `-reset-${fullState.lessonGeneration}` : '';
+  const lessonId = `${today}-${hashSignature(lessonSignature)}${generation}`;
   const ctx = getUsageContext(fullState);
   const { usageStage, semester, grade, learnerProfile } = ctx;
   const maxDifficulty = getEffectiveMaxDifficulty(profile, learnerProfile);
@@ -1872,33 +1861,48 @@ export function completeCurrentStep(lesson: TodayLesson): TodayLesson {
   };
 }
 
-export function saveTodayLesson(lesson: TodayLesson): boolean {
-  if (typeof window === 'undefined') return false;
+const TODAY_LESSON_KEY = 'math-detective-today-lesson';
+
+/** Save learning evidence and course progress together. The lesson key is a compatibility copy. */
+export function saveTodayLesson(
+  lesson: TodayLesson,
+  state: GameState = loadState(),
+  commit: (next: GameState) => boolean = saveState,
+): TodayLesson | null {
+  if (typeof window === 'undefined') return null;
+  const revision = Math.max(state.lessonPersistenceRevision || 0, state.lastCommittedLesson?.persistenceRevision || 0,
+    lesson.persistenceRevision || 0) + 1;
+  const persisted = { ...lesson, persistenceRevision: revision };
+  if (!commit({ ...state, lastCommittedLesson: persisted, lessonPersistenceRevision: revision })) return null;
   try {
-    const state = loadState();
-    const revision = Math.max(state.lessonPersistenceRevision || 0, lesson.persistenceRevision || 0) + 1;
-    const persisted = { ...lesson, persistenceRevision: revision };
-    const nextState = { ...state, lastCommittedLesson: persisted, lessonPersistenceRevision: revision };
-    if (!saveState(nextState)) return false;
-    localStorage.setItem('math-detective-today-lesson', JSON.stringify(persisted));
-    return true;
-  } catch { return false; }
+    localStorage.setItem(TODAY_LESSON_KEY, JSON.stringify(persisted));
+  } catch { /* The primary record already contains the completed action. */ }
+  return persisted;
+}
+
+function readLessonMirror(): TodayLesson | null {
+  try {
+    const raw = localStorage.getItem(TODAY_LESSON_KEY);
+    return raw ? JSON.parse(raw) as TodayLesson : null;
+  } catch { return null; }
+}
+
+function readPersistedTodayLesson(state: GameState): TodayLesson | null {
+  if (state.lastCommittedLesson) return state.lastCommittedLesson;
+  // A revision without a snapshot records a reset. Only older formats use the mirror alone.
+  return state.lessonPersistenceRevision ? null : readLessonMirror();
+}
+
+function restoreLessonMirror(lesson: TodayLesson): void {
+  const mirror = readLessonMirror();
+  if (mirror && (mirror.persistenceRevision || 0) === (lesson.persistenceRevision || 0)) return;
+  try { localStorage.setItem(TODAY_LESSON_KEY, JSON.stringify(lesson)); } catch { /* Compatibility copy. */ }
 }
 
 /** Read a persisted course for reporting without generating a new lesson. */
-export function getStoredTodayLesson(): TodayLesson | null {
+export function getStoredTodayLesson(state: GameState = loadState()): TodayLesson | null {
   if (typeof window === 'undefined') return null;
-  try {
-    const saved = localStorage.getItem('math-detective-today-lesson');
-    const fromKey = saved ? normalizeLesson(JSON.parse(saved) as TodayLesson) : null;
-    const snapshot = loadState().lastCommittedLesson || null;
-    const newer = snapshot && (snapshot.persistenceRevision || 0) > (fromKey?.persistenceRevision || 0)
-      ? normalizeLesson(snapshot)
-      : null;
-    return newer || fromKey;
-  } catch {
-    return null;
-  }
+  try { return normalizeLesson(readPersistedTodayLesson(state)); } catch { return null; }
 }
 
 export function clearTodayLesson(): void {
