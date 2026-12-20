@@ -1,5 +1,6 @@
 import type { Question } from '@/lib/types';
 import type { TransferEntry, TransferExpression, TransferGap, TransferProof } from '@/data/questions/transfers/types';
+import { verifyReviewedPair } from './reviewedProof';
 import { inferAnswerSchema } from '@/lib/answerSchema';
 
 // Independent mathematical oracle. This module deliberately imports no builder,
@@ -1035,7 +1036,8 @@ export function auditTransferEntry(source: Question, entry: TransferEntry): stri
     for (const field of ['difficulty', 'difficultyProfile', 'assessmentTier', 'curriculumSemester', 'isTwoStep'] as const) if (JSON.stringify(source[field]) !== JSON.stringify(variant[field])) throw new Error(`${field} drift`);
     if (schemaShape(source) !== schemaShape(variant)) throw new Error('answer schema contract drift');
     if ([source, variant].some(question => ['fail', 'unsafe', 'needs_review'].includes(question.qualityStatus || ''))) throw new Error('unreviewed or unsafe content');
-    if (HISTORICALLY_UNSAFE_SOURCES.has(source.id)) throw new Error('historically unsafe source must remain isolated from new transfers');
+    if (HISTORICALLY_UNSAFE_SOURCES.has(source.id) && (source.questionVersion !== '2.17.0'
+      || entry.witness.kind !== 'structural' || entry.witness.model !== 'reviewed-pair-v1')) throw new Error('historically unsafe source must remain isolated from new transfers');
     if (source.text === variant.text) throw new Error('unchanged prompt');
     if (String(source.answer) === String(variant.answer) && entry.verificationMode === 'numeric-distinct') throw new Error('unchanged answer');
     if (entry.verificationMode === 'numeric-distinct' && JSON.stringify([...source.numbers].sort((a, b) => a - b)) === JSON.stringify([...variant.numbers].sort((a, b) => a - b))) throw new Error('unchanged numeric inputs');
@@ -1080,7 +1082,10 @@ export function auditTransferEntry(source: Question, entry: TransferEntry): stri
     });
   } else {
     const witness = entry.witness;
-    if (witness.model === 'geometry-angle-property-v1') {
+    if (witness.model === 'reviewed-pair-v1') {
+      check(() => assertDisplayedEqualities(source));
+      check(() => verifyReviewedPair(source, entry));
+    } else if (witness.model === 'geometry-angle-property-v1') {
       check(() => { angleProperty(source, witness.source); angleProperty(variant, witness.variant); if (witness.source.angle === witness.variant.angle || source.answer === variant.answer) throw new Error('angle property transfer must change the familiar angle and its measure'); });
     } else if (witness.model === 'median-threshold-counts-v1') {
       check(() => {
@@ -1291,7 +1296,8 @@ export function auditTransferExpansion(sources: Question[], entries: TransferEnt
       verificationMode: entry?.verificationMode || null, schemaKind: inferAnswerSchema(entry?.variant || source).kind,
       reason: gap?.reason || null, detail: gap?.detail || null };
   });
-  const unsafeSourceIds = sources.filter(source => HISTORICALLY_UNSAFE_SOURCES.has(source.id)).map(source => source.id);
+  const unsafeSourceIds = sources.filter(source => ['unsafe', 'fail', 'needs_review'].includes(source.qualityStatus || '')
+    || (HISTORICALLY_UNSAFE_SOURCES.has(source.id) && source.questionVersion !== '2.17.0')).map(source => source.id);
   return { sourceCount: sources.length, allowedSafeSources: sources.length - unsafeSourceIds.length, unsafeSourceCount: unsafeSourceIds.length, unsafeSourceIds,
     entries: entries.length, numericDistinctCount: entries.filter(entry => entry.verificationMode === 'numeric-distinct').length,
     structuralCount: entries.filter(entry => entry.verificationMode === 'structural-proof').length,

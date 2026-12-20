@@ -66,6 +66,20 @@ for (const grade of ['G1', 'G2', 'G3', 'G4', 'G5', 'G6']) {
   });
 }
 
+// Every revised source has to reach its own variant through the real lesson UI.
+for (const entry of transferCatalog.entries.filter(item => item.witness.kind === 'structural'
+  && item.witness.model === 'reviewed-pair-v1')) {
+  test(`reviewed pair ${entry.sourceId} opens and submits its own answer form`, async ({ page }) => {
+    await openIndependentFixture(page, entry.sourceId);
+    await page.getByTestId('reveal-explanation').click();
+    await page.getByTestId('start-transfer').click();
+    await expect(page.getByTestId('lesson-question-prompt')).toHaveText(entry.variant.text);
+    await fillTransferAnswer(page, entry.variant);
+    await expect.poll(async () => (await readIndependentLesson(page)).steps[0].transfer?.status).toBe('correct');
+    expect((await readIndependentLesson(page)).steps[0].solving?.finalCorrect).toBe(false);
+  });
+}
+
 // Test every schema actually added to the transfer catalog, through its visible form.
 const kinds = [...new Set(transferCatalog.entries.map(entry => inferAnswerSchema(entry.variant).kind))].sort();
 for (const kind of kinds) {

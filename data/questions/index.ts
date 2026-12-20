@@ -17,6 +17,7 @@ import { extraInfoQuestions } from './extra-info';
 import { missingInfoQuestions } from './missing-info';
 import { allG1Annotations } from './annotations';
 import { progressionQuestions } from './progression';
+import { reviseSource } from './transfers/reviewed';
 import { buildTransferCatalog } from './transfers';
 
 // ========== v2.9.0: Annotation merge ==========
@@ -53,7 +54,7 @@ export const allQuestions: Question[] = applyAnnotations([
   ...missingInfoQuestions,
   ...olympiadIntroQuestions,
   ...progressionQuestions,
-], allG1Annotations);
+], allG1Annotations).map(reviseSource);
 
 const legacyTextAnswerIds = new Set(['g1t_15', 'g2_07', 'g3o_20', 'g4o_10', 'g4o_26']);
 const legacyTypedAnswerKinds: Record<string, 'fraction' | 'ratio' | 'percent'> = {
@@ -76,14 +77,15 @@ for (let index = 0; index < allQuestions.length; index += 1) {
   }
 }
 
-// Unsafe legacy items remain addressable by ID for history, but are excluded
-// from every new-course/recommendation pool until their content is reviewed.
-export const unsafeQuestionIds = new Set([
-  'g1ll_65', 'g1ll_67', 'g2_24', 'g5o_13',
-]);
+// A historical ID alone does not certify that the defective wording was replaced.
+const quarantined = new Set(['g1ll_65', 'g1ll_67', 'g2_24', 'g5o_13', 'g5o_32']);
 export function isQuestionSafeForNewLesson(question: Question): boolean {
-  return question.qualityStatus !== 'fail' && question.qualityStatus !== 'unsafe' && !unsafeQuestionIds.has(question.id);
+  if (['fail', 'unsafe', 'needs_review'].includes(question.qualityStatus || '')) return false;
+  if (!quarantined.has(question.id)) return true;
+  const current = allQuestions.find(item => item.id === question.id);
+  return question.questionVersion === '2.17.0' && current?.text === question.text && current.answer === question.answer;
 }
+export const unsafeQuestionIds = new Set(allQuestions.filter(q => !isQuestionSafeForNewLesson(q)).map(q => q.id));
 export const safeQuestions = allQuestions.filter(isQuestionSafeForNewLesson);
 /** Reviewed transfer-only content is never part of a normal lesson or its coverage denominator. */
 export const transferCatalog = buildTransferCatalog(allQuestions, isQuestionSafeForNewLesson);

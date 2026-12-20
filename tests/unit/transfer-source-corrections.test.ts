@@ -96,9 +96,8 @@ assert.equal(checkAnswer({ quotient: '4', remainder: '3' }, pencilQuestion).corr
 assert.equal(checkAnswer({ quotient: '5', remainder: '3' }, pencilQuestion).correct, false);
 
 const triangleQuestion = question('g1t_25');
-const triangleCount = 3 + 1;
-assert.equal(triangleCount, 4);
-assert.match(triangleQuestion.text, /内部取一点.*连到三个顶点.*线段不延长/);
+const triangleCount = 3 + 1 + 2;
+assert.match(triangleQuestion.text, /内部取一点.*连到3个顶点.*线段不延长.*2个独立的三角形/);
 assert.equal(triangleQuestion.answer, triangleCount);
 
 const tileQuestion = question('g4_06');

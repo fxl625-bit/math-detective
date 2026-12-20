@@ -1,3 +1,4 @@
+import { reviewedEntries } from './reviewed';
 import type { Question } from '@/lib/types';
 import { makeTransferEntry } from './helpers';
 import type { TransferBatch, TransferExpression, TransferProof, TransferRelation, TransferWitness } from './types';
@@ -1974,16 +1975,6 @@ function makeContent(r: ArithmeticRecipe, source: Question) {
   };
 }
 
-const remainingGaps: Readonly<Record<string, { reason: TransferBatch['gaps'][number]['reason']; detail: string }>> = {
-  prog_g1_u4_04: { reason: 'constant-answer-by-design', detail: 'T形四格外框段数由题干固定的相邻关系决定为10；改变边长只改变单位长度，不改变所问段数。' },
-  prog_g3_u6_03: { reason: 'constant-answer-by-design', detail: '题目明确给2种主食和2种饮料各选1种，全部搭配固定为2×2=4种；只换选项名称答案不变，改变任一类选项数会同时改变可见选项数与组合域。' },
-  prog_g3_u6_04: { reason: 'constant-answer-by-design', detail: '候选人固定为3人，组长与记录员有顺序且不能同人，所以具体人名下都恒有3×2=6种；改候选人数会改变枚举规模和答案范围。' },
-  prog_g3_u6_09: { reason: 'constant-answer-by-design', detail: '固定3人排成一列且其中1人不能在首位时，受限者有2个位置、其余两人可互换，恒有2×2=4种；改变人数会扩大排列域并改变题目规模。' },
-  prog_g4_u4_09: { reason: 'constant-answer-by-design', detail: '直角三角形另两角相等时，两角和为90度且各为45度；改变角度关系会改变题目条件或分类目标。' },
-  prog_g5_u6_02: { reason: 'constant-answer-by-design', detail: '固定用3个互异非零数字组成不重复两位数，十位有3种、个位有2种，答案恒为6；换数字标签不改答案，改数字数量会改变枚举规模。' },
-  prog_g6_u4_06: { reason: 'difficulty-not-preserved', detail: '保持周长除以3.14得到整数直径、半径为一位整数，并使周长和面积都保留一位小数时，周长须为6.28r、面积须为3.14r²。对r=1至9逐一检查，只有r=5使面积保留一位小数（78.5）；其余半径的面积均需两位小数，因此同样精度负担下答案固定。' },
-};
-
 /** Fixed, source-bound progression variants. No parameter is inferred from operation labels. */
 export function buildProgressionTransfers(sources: readonly Question[]): TransferBatch {
   const byId = new Map(sources.map((question) => [question.id, question]));
@@ -2007,11 +1998,9 @@ export function buildProgressionTransfers(sources: readonly Question[]): Transfe
     }, witness, r.mode ?? 'numeric-distinct');
     return [variant];
   });
-  const recipeIds = new Set([...recipes.map((r) => r.id), ...enumRecipes.map((r) => r.id)]);
-  const gaps = sources.filter((source) => source.id.startsWith('prog_') && !recipeIds.has(source.id)).map((source) => {
-    const gap = remainingGaps[source.id];
-    if (!gap) throw new Error(`Progression gap ${source.id} has no reviewed mathematical reason`);
-    return { sourceId: source.id, ...gap };
-  });
-  return { entries: [...arithmeticEntries, ...enumerationEntries], gaps };
+  const entries = [...arithmeticEntries, ...enumerationEntries, ...reviewedEntries(sources, true)];
+  const covered = new Set(entries.map(item => item.sourceId));
+  const gaps = sources.filter(q => q.id.startsWith('prog_') && !covered.has(q.id))
+    .map(q => ({ sourceId: q.id, reason: 'pending-review', detail: '题目已变化，需要重新审核。' }));
+  return { entries, gaps };
 }

@@ -221,6 +221,9 @@ run('wrong attempt on an unsafe current item is replaced by same-unit same-role 
   const originalWindow = (globalThis as any).window;
   const originalStorage = (globalThis as any).localStorage;
   const records = new Map<string, string>();
+  const item = getQuestionById('g5o_32')!;
+  const initialQuality = item.qualityStatus;
+  item.qualityStatus = 'fail'; // Simulate a later quarantine of an in-progress item.
   const instanceId = 'g5-unsafe-instance';
   const wrongAttempt = {
     eventId: 'wrong-old-item', schemaVersion: 1, childProfileId: 'child', deviceId: 'device', sessionId: 's1',
@@ -254,6 +257,7 @@ run('wrong attempt on an unsafe current item is replaced by same-unit same-role 
     assert.equal(JSON.parse(records.get('math-detective-state')!).learningEvents[0].eventId, 'wrong-old-item');
     assert.equal(repaired.rewardClaimed, true);
   } finally {
+    item.qualityStatus = initialQuality;
     if (originalWindow === undefined) delete (globalThis as any).window; else (globalThis as any).window = originalWindow;
     if (originalStorage === undefined) delete (globalThis as any).localStorage; else (globalThis as any).localStorage = originalStorage;
   }

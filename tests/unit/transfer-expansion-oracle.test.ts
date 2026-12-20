@@ -322,8 +322,22 @@ const proposals = [...buildProgressionTransfers(sources).entries, ...buildLegacy
 const report = auditTransferExpansion(sources, proposals, transferCatalog.gaps);
 assert.equal(report.coverageRows.length, 625);
 assert.equal(new Set(report.coverageRows.map(row => row.sourceId)).size, 625, 'every original source has one reviewable coverage row');
-assert.equal(report.allowedSafeSources, 620);
-assert.equal(report.unsafeSourceCount, 5);
+assert.equal(report.allowedSafeSources, 625);
+assert.equal(report.unsafeSourceCount, 0);
+assert.equal(report.entries, 625);
+assert.equal(report.gaps, 0);
+const revised = proposals.filter(item => item.witness.kind === 'structural' && item.witness.model === 'reviewed-pair-v1');
+assert.equal(revised.length, 30);
+for (const item of revised) {
+  const source = sources.find(q => q.id === item.sourceId)!;
+  for (const member of ['source', 'variant'] as const) {
+    const a = structuredClone(source);
+    const b = structuredClone(item);
+    const q = member === 'source' ? a : b.variant;
+    q.answer = member === 'source' ? b.variant.answer : a.answer;
+    assert.ok(auditTransferEntry(a, b).some(issue => issue.includes('independently computed')), item.sourceId);
+  }
+}
 assert.equal(report.numericDistinctCount + report.structuralCount, report.entries);
 assert.deepEqual(transferCatalog.validationErrors, [], 'registry must not silently filter malformed proposed variants');
 assert.deepEqual(report.issues, [], JSON.stringify(report.issues, null, 2));

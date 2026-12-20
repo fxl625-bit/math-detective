@@ -12,19 +12,6 @@ export function buildLegacyUpperTransfers(sources: readonly Question[]): Transfe
     buildLegacyGrade5Transfers(sources), buildLegacyGrade6Transfers(sources)];
   const entries = batches.flatMap(batch => batch.entries);
   const gaps = batches.flatMap(batch => batch.gaps);
-  const missingInformationReasons: Record<string, string> = {
-    miss_01: '只知道送出3颗，不知道原来或剩余数量；原数减3可对应多个非负剩余数，无法唯一确定原数。',
-    miss_02: '只知道第一站上车15人，不知道原有人数；原人数加15有多个可能结果，无法唯一确定现在人数。',
-    miss_03: '只知道平均分给5人，不知道铅笔总数；多个总数会产生不同的人均数量。',
-    miss_04: '只知道每瓶5元，不知道购买瓶数；总价随瓶数变化，无法唯一确定。',
-    miss_05: '只知道长方形菜地长20米，不知道宽；周长随宽变化，无法唯一确定篱笆长度。',
-    miss_06: '只知道两组之间的数量差，没有任一人的绝对本数；可同时平移三人的本数而保持差值不变。',
-    miss_07: '只知道原有30本和卖出了一部分，不知道卖出本数；剩余数量不唯一。',
-    miss_08: '只知道男女生比例3:2，没有任何总人数或其中一组的具体人数；总人数可按比例任意缩放。',
-  };
-  for (const source of sources) if (source.gradeBand && /^G[3-6]$/.test(source.gradeBand) && missingInformationReasons[source.id]) {
-    gaps.push({ sourceId: source.id, reason: 'constant-answer-by-design', detail: `这道题在现有题干下都只能判定信息不足，不能得到唯一数值答案。${missingInformationReasons[source.id]}` });
-  }
   return { entries, gaps };
 }
 

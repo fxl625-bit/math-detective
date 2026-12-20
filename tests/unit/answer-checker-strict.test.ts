@@ -88,9 +88,11 @@ if (q2Multi.subAnswers?.[0]) {
   assert.equal(checkAnswer({ [first.id]: '7abc', ...(q2Multi.subAnswers[1] ? { [q2Multi.subAnswers[1].id]: String(q2Multi.subAnswers[1].answer) } : {}) }, q2Multi).correct, false);
 }
 
-for (const id of ['g1ll_65', 'g1ll_67', 'g2_24', 'g5o_13']) {
-  const unsafe = question(id);
+for (const id of ['g1ll_65', 'g1ll_67', 'g2_24', 'g5o_13', 'g5o_32']) {
+  const current = question(id);
+  assert.equal(isQuestionSafeForNewLesson(current), true);
+  const unsafe = { ...current, questionVersion: undefined };
   assert.equal(isQuestionSafeForNewLesson(unsafe), false);
-  assert.equal(questionsByGrade[unsafe.gradeBand].some(candidate => candidate.id === id), false);
+  assert.equal(questionsByGrade[current.gradeBand].some(candidate => candidate.id === id), true);
 }
 console.log('PASS strict full-string numeric checking and safe question pool filtering');

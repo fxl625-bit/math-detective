@@ -295,6 +295,7 @@ export interface QuestionValidationResult {
 }
 
 export interface Question {
+  questionVersion?: string;
   id: string;
   gradeBand: GradeBand;
   domain: MathDomain;

@@ -48,6 +48,7 @@ for (const unit of learningUnits) {
       const question = getQuestionById(step.questionId);
       assert.ok(question, `${label}: ${step.questionId} resolves`);
       assert.equal(question.gradeBand, unit.grade, `${label}: preserve the parent's grade`);
+      assert.equal(step.description, question.text, 'planned prompt and live checker must use the same revision');
       assert.equal(isQuestionSafeForNewLesson(question), true, `${label}: no unsafe source`);
       assert.ok(!question.id.startsWith('transfer_'), `${label}: transfer-only variants cannot enter normal daily lessons`);
       const metadata = questionLearningMetadata.find(item => item.unitId === unit.id && item.questionId === question.id);

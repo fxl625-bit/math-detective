@@ -12,7 +12,8 @@ const report = {
   registeredCount: transferCatalog.entries.length,
   registryErrors: transferCatalog.validationErrors,
 };
-report.passed = report.passed && report.registryErrors.length === 0;
+report.passed = report.passed && report.registryErrors.length === 0
+  && report.sourceCount === 625 && report.gaps === 0 && report.registeredCount === 625 && report.unsafeSourceCount === 0;
 const outputArg = process.argv.indexOf('--output');
 if (outputArg !== -1) {
   const output = path.resolve(process.argv[outputArg + 1] || '');

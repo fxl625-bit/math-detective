@@ -1,3 +1,4 @@
+import { getQuestionById } from '../../data/questions';
 import { expect, test } from '@playwright/test';
 import { openIndependentFixture, readIndependentGame, submitFixtureAnswer } from './helpers/independent-lesson';
 
@@ -26,4 +27,23 @@ test('viewing a mistake solution locks correction and reward until the next day,
   await expect(page.getByTestId('submit-answer')).toHaveCount(0);
   await expect(page.getByTestId('start-transfer')).toBeVisible();
   expect((await readIndependentGame(page)).needsReinforcementQueue).toHaveLength(1);
+});
+
+test('a saved mistake keeps the first record and grades the newly displayed revision', async ({ page }) => {
+  const current = getQuestionById('miss_01')!;
+  await page.addInitScript(() => {
+    localStorage.setItem('math-detective-state', JSON.stringify({
+      version: 8, mistakes: [{ questionId: 'miss_01', questionText: '旧版糖果题', myAnswer: '0',
+        correctAnswer: '无法计算', date: '2026-12-01', errorType: 'answer_wrong', retriedCorrect: false }],
+    }));
+  });
+  await page.goto('/mistakes');
+  await page.getByText(current.text, { exact: true }).click();
+  await expect(page.getByText(/这道题已更新/)).toBeVisible();
+  await page.getByRole('button', { name: String(current.answer), exact: true }).click();
+  await page.getByRole('button', { name: '提交订正', exact: true }).click();
+  await expect.poll(async () => (await readIndependentGame(page)).mistakes[0].retriedCorrect).toBe(true);
+  expect((await readIndependentGame(page)).mistakes[0]).toMatchObject({
+    questionText: '旧版糖果题', myAnswer: '0', correctAnswer: '无法计算',
+  });
 });

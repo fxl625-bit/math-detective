@@ -344,10 +344,6 @@ export function buildLegacyGrade4Transfers(sources: readonly Question[]): Transf
       solutionSteps: ['设乙=x，甲=2x，丙=x+10', '4x+10=124，得到4x=114', '乙=28.5，甲=57，丙=38.5'], hints: ['把三个数都用乙表示，再用总和列方程。'],
     }, relation, { kind: 'arithmetic', source: proof(sourceFacts, sourceAnchors), variant: proof(facts, anchors) }));
   }
-  const digitPermutationSource = sources.find(question => question.id === 'g4o_13' && question.gradeBand === 'G4');
-  if (digitPermutationSource) batch.gaps.push({ sourceId: digitPermutationSource.id, reason: 'constant-answer-by-design', detail: '固定使用四个互异数字且其中恰有0，首位不能为0时，百位有3种、十位3种、个位2种，答案恒为18。仅改变数字标签不会改变排列数；改变数字个数、重复限制或首位约束会改变枚举规模或题型。' });
-  const pigeonholeSource = sources.find(question => question.id === 'g4o_28' && question.gradeBand === 'G4');
-  if (pigeonholeSource) batch.gaps.push({ sourceId: pigeonholeSource.id, reason: 'constant-answer-by-design', detail: '题目有3种颜色并保证摸到3个同色；保留每色至少2个的原容量范围时，最坏情况总能先取每色2个共6个，第7个保证三同色，答案恒为7。把某色减到2个以下需额外处理该色不足2个的容量分支，改变原推理负担，因此不纳入本轮同难度变式。' });
   const powerUnitSource = sources.find(question => question.id === 'g4o_25' && question.gradeBand === 'G4');
   if (powerUnitSource) {
     const exponent = f('exponent');

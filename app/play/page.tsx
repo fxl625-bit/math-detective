@@ -795,6 +795,13 @@ function PlayPageContent() {
         </div>
       )}
 
+      {question.questionVersion === '2.17.0' && currentStep.description?.includes('？')
+        && currentStep.description !== question.text && (
+        <p role="status" className="my-3 rounded-xl bg-teal-50 p-3 text-sm text-teal-900">
+          这道题的条件已更新。以前的答题记录和积分保留，下面显示新版题目和解法。
+        </p>
+      )}
+
       {pendingStorageRetry && (
         <div className="my-3 rounded-xl border border-rose-300 bg-rose-50 p-4" role="alert" data-testid="pending-save-error">
           <p className="font-bold text-rose-800">这一步还没有可靠保存到本机。</p>

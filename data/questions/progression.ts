@@ -25,6 +25,8 @@ import {
 } from './progression/grade6';
 import type { QuestionLearningMetadata } from './progression/helpers';
 
+import { reviseSource } from './transfers/reviewed';
+
 export const progressionQuestions = [
   ...progressionGrade1Questions,
   ...progressionGrade2Questions,
@@ -32,7 +34,7 @@ export const progressionQuestions = [
   ...progressionGrade4Questions,
   ...progressionGrade5Questions,
   ...progressionGrade6Questions,
-];
+].map(reviseSource);
 
 export const questionLearningMetadata: readonly QuestionLearningMetadata[] = [
   ...progressionGrade1Metadata,

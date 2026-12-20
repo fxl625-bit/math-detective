@@ -145,16 +145,6 @@ export function buildLegacyGrade1ExtraTransfers(sources:readonly Question[]):Tra
     const variant=makeTransferEntry(source,{text:r.text,numbers:r.numbers,answer,answerType:typeof source.answer==='string'?'text':'number',equation:r.equation,answerSentence:`答案是${answer}${r.unit}。`,explanation:r.explanation,solutionSteps:r.steps,hints:r.hints},relation,{kind:'arithmetic',source:proof(r.sourceFacts,r.sourceAnchors,r.tree),variant:proof(r.variantFacts,r.variantAnchors,r.tree)});
     variant.variant.questionMeaningOptions=['求题目所问的数量','求另一个数量','求相差数量']; variant.variant.correctMeaning='求题目所问的数量'; entries.push(variant);
   }
-  const fixedStructuralGaps: Array<[string,string]> = [
-    ['g1ll_53','题干分别只问一个长方形和一个正方形各有几条边，二者边数由定义固定为4和4。改变图形会改题目目标，重复同类图形数量也无法改变两个答案；没有数值不同且保持原题难度的变式。'],
-    ['g1ll_56','保留三个互不相同形状类别且直接识别的原任务时，类别数固定为3；将其中一类改成重复类别需要新增去重合并判断，删减种类则缩小分类任务，因此当前不提供难度等价且答案不同的变式。'],
-    ['g1t_02','穷举三人赛跑的6种名次：小丽不是最后且小刚跑得比小丽快，只可能小刚第1、小丽第2、第三人第3，因此最快者固定为小刚。题目无数值参数，改人名不构成数值迁移。'],
-    ['g1t_11','题干明确说“还缺一个条件，无法判断”；现有三个排除条件没有唯一确定铅笔所在盒子。任何仍保留“不足以判断”结论的变式都与源题答案语义相同，题目无数值参数。'],
-    ['g1t_25','大三角形内一点连到三个顶点，必将内部划为3个小三角形；连线不延长时除这3个外只计外侧大三角形，答案恒为4。改变顶点连线或内部点约束会改变题型。'],
-    ['g1t_26','题干固定2×2的四个等大方格并计入外侧大正方形，答案恒为4+1=5。只改图形朝向或颜色不改变数字答案；改成更大网格会增加需要穷数的子正方形层级，难度不再等价。'],
-    ['g1t_27','用固定3个不同非零数字选十位和个位且不重复，排列总数恒为3×2=6；替换具体数字不改变答案，增加或减少数字会改变枚举规模。'],
-  ];
-  for(const [id,detail] of fixedStructuralGaps){const source=byId.get(id);if(source&&!entries.some(entry=>entry.sourceId===id))gaps.push({sourceId:id,reason:'constant-answer-by-design',detail});}
   const repeatedAddition: Array<{id:string;count:number;each:number;countAnchor:string;eachAnchor:string;variantCount:number;variantEach:number;variantCountAnchor:string;variantEachAnchor:string;text:string;numbers:number[];answer:string;answerOrder:'equation'|'equation-total'|'total-equation';equation:string;explanation:string;steps:string[];hints:string[]}> = [
     {id:'g1ll_75',count:3,each:2,countAnchor:'3 个 2 相加',eachAnchor:'3 个 2 相加',variantCount:4,variantEach:2,variantCountAnchor:'4个2相加',variantEachAnchor:'4个2相加',text:'把4个2相加写成乘法算式是（ ），积是（ ）。',numbers:[4,2],answer:'4×2=8; 8',answerOrder:'equation-total',equation:'4×2=8；积是8',explanation:'4个2相加可以写成4×2，积是8。',steps:['相同加数2出现4次。','乘法算式：4×2=8。','积是8。'],hints:['数一数相同加数出现了几次。','相同加数的个数乘每个加数。']},
     {id:'g1ll_76',count:4,each:4,countAnchor:'4+4+4+4',eachAnchor:'4+4+4+4',variantCount:3,variantEach:3,variantCountAnchor:'3+3+3',variantEachAnchor:'3+3+3',text:'算一算：3+3+3 =（ ），用乘法表示是（ ）。',numbers:[3],answer:'9; 3×3=9',answerOrder:'total-equation',equation:'3+3+3=9；3×3=9',explanation:'3个3相加等于9，可以写成3×3=9。',steps:['数出3个相同加数3。','3+3+3=9。','乘法算式：3×3=9。'],hints:['先数相同加数的个数。','把相同加数的和写成乘法。']},
@@ -241,15 +231,6 @@ export function buildLegacyGrade1ExtraTransfers(sources:readonly Question[]):Tra
     const variant=makeTransferEntry(sortable,{text:'把下面的数按从大到小排列：56、31、72、49。',numbers:[56,31,72,49],answer:'72>56>49>31',answerType:'text',equation:'72>56>49>31',answerSentence:'72>56>49>31',explanation:'比较四个数，最大的是72，最小的是31；中间两个按大小为56、49，所以从大到小排列为72>56>49>31。',solutionSteps:['比较56和31，较大的是56。','比较72和49，较大的是72。','最大数72；中间数是56和49；最小数31。','按从大到小排列：72>56>49>31。'],hints:['两两比较，先找最大数和最小数。','再比较剩下的两个数。']},{family:'grade1-sort-four-numbers-descending',targetRole:'四个数的降序排列',roles:['a','b','c','d','first','second','third','fourth'],operations:['pairwise min/max sorting network'],units:['number'],invariants:['四个数均参与排序','严格从大到小排列','所有数保持两位数且互不相同']},{kind:'arithmetic',source:proof({a:34,b:67,c:23,d:81},{a:'34、67、23、81',b:'34、67、23、81',c:'34、67、23、81',d:'34、67、23、81'}),variant:proof({a:56,b:31,c:72,d:49},{a:'56、31、72、49',b:'56、31、72、49',c:'56、31、72、49',d:'56、31、72、49'})});
     entries.push(variant);
   }
-  const fixedOrUnsafeGaps:Array<[string,'constant-answer-by-design'|'source-unsafe',string]>=[
-    ['g1ll_65','source-unsafe','该源题已由题库质量标记为unsafe；本轮保留隔离，不用图案数字替代质量复核。'],
-    ['g1ll_67','source-unsafe','该源题已由题库质量标记为unsafe；本轮保留隔离，不用图案数字替代质量复核。'],
-    ['g1ll_83','constant-answer-by-design','直尺的大格和小格单位分别固定为厘米与毫米；题目无可变数字，换单位定义会改题目事实而不是同难度变式。'],
-    ['g1ll_84','constant-answer-by-design','题目给定铅笔约18个未知单位并要求填合适长度单位；在保留常见铅笔长度这一客观事实时单位固定为厘米，改数值到米或毫米会破坏“铅笔约长”的现实约束。'],
-    ['g1t_01','constant-answer-by-design','严格身高关系为小明>小红>小华，传递性唯一确定小明最高；题目没有数值参数，改人名不形成数值迁移。'],
-    ['g2_24','source-unsafe','该时间题保留旧unsafe隔离：原题“从上课到下课”可能不含课间，而存储答案50把40分钟课时与10分钟课间相加；本轮不为其生成新课。'],
-  ];
-  for(const [id,reason,detail] of fixedOrUnsafeGaps){const source=byId.get(id);if(source&&!entries.some(entry=>entry.sourceId===id)&&!gaps.some(gap=>gap.sourceId===id))gaps.push({sourceId:id,reason,detail});}
   const periodicCases:Array<{id:string;source:Record<string,number|string|number[]|string[]>;variant:Record<string,number|string|number[]|string[]>;text:string;numbers:number[];answer:string;structural?:boolean}>=[
     {id:'g1t_15',source:{pattern:['🔴','🔵'],startIndex:1,askIndex:6,patternAnchor:'🔴🔵',itemsAnchor:'🔴🔵🔴🔵🔴'},variant:{pattern:['🔴','🔵'],startIndex:1,askIndex:7,patternAnchor:'🔴🔵',itemsAnchor:'🔴🔵🔴🔵🔴🔵'},text:'按规律接着画：🔴🔵🔴🔵🔴🔵__。下一个是什么？',numbers:[],answer:'🔴',structural:true},
     {id:'g1t_22',source:{pattern:['红','黄','蓝'],startIndex:1,askIndex:8,patternAnchor:'红、黄、蓝',indexAnchor:'第8个灯笼'},variant:{pattern:['红','黄','蓝'],startIndex:1,askIndex:7,patternAnchor:'红、黄、蓝',indexAnchor:'第7个灯笼'},text:'小朋友按“红、黄、蓝、红、黄、蓝...”的顺序挂灯笼。第7个灯笼是什么颜色？',numbers:[7],answer:'红色'},

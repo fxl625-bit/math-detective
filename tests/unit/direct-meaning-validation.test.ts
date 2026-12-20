@@ -11,7 +11,9 @@ const stepTypes: LessonStepType[] = [
   'find_compare_numbers', 'spot_extra_info', 'spot_missing_info', 'answer_only',
 ];
 const directQuestions = allQuestions.filter(question => question.questionMeaningMode === 'direct');
-assert.equal(directQuestions.length, 225, 'all 225 progression questions must explicitly use direct meaning mode');
+assert.equal(directQuestions.length, 248, '225 progression and 23 redesigned legacy questions');
+assert.equal(directQuestions.filter(q => q.questionVersion === '2.17.0').length, 30);
+assert.equal(directQuestions.filter(q => q.id.startsWith('prog_')).length, 225, 'all 225 progression questions must explicitly use direct meaning mode');
 
 for (const question of directQuestions) {
   assert.deepEqual(validateQuestionMeaningMode(question), [], `${question.id} must satisfy direct-mode schema`);

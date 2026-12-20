@@ -9,11 +9,11 @@ test('uses the configured production origin and version', async ({ page }, info)
   expect(response?.status()).toBe(200);
   expect(new URL(page.url()).origin).toBe(expectedOrigin);
   await expect(page.getByTestId('start-lesson')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('math-detective-app-version'))).toBe('2.16.0');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('math-detective-app-version'))).toBe('2.17.0');
   const build = await page.evaluate(() => (window as Window & {
     __MD_BUILD_INFO__?: { appVersion: string; commitHash: string };
   }).__MD_BUILD_INFO__);
-  expect(build?.appVersion).toBe('2.16.0');
+  expect(build?.appVersion).toBe('2.17.0');
   if (process.env.RELEASE_COMMIT_SHA) {
     expect(build?.commitHash).toBe(process.env.RELEASE_COMMIT_SHA.slice(0, 7));
   }
