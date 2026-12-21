@@ -1,0 +1,100 @@
+.collection {
+  color: #20314a;
+  background: #fffaef;
+  border: 1px solid #e7d8b6;
+  border-radius: 24px;
+  padding: clamp(14px, 3vw, 26px);
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.collectionHeader, .familyButton, .levelCard, .historyBadge {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.collectionHeader { justify-content: space-between; flex-wrap: wrap; }
+.collectionHeader h2, .levelInfo h3 { margin: 0; font-weight: 850; line-height: 1.25; }
+.collectionHeader h2 { font-size: clamp(22px, 3vw, 29px); }
+.eyebrow { margin: 0; color: #286c63; font-size: 11px; font-weight: 800; letter-spacing: .11em; }
+.muted { color: #53616d; font-size: 13px; line-height: 1.6; margin: 0; }
+.count {
+  color: #225e55; background: #e0f1e7; border: 1px solid #b5d8c7;
+  border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 750;
+}
+.levelCard {
+  background: linear-gradient(110deg, #fff2cf, #fffaf0 55%, #e3f2e9);
+  border: 1px solid #e6c98a; border-radius: 18px; padding: 13px 16px;
+}
+.seal { display: grid; place-items: center; width: 60px; height: 60px; flex: 0 0 60px; border-radius: 18px; background: #fff8e6; border: 1px solid #ead3a1; }
+.levelInfo { flex: 1; min-width: 0; }
+.levelInfo h3 { font-size: 20px; margin: 2px 0; }
+.track, .miniTrack { background: #e7dfcd; border-radius: 999px; overflow: hidden; }
+.track { height: 8px; margin-top: 7px; }
+.track > span, .miniTrack > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3e8774, #80b79a); }
+.families { display: grid; gap: 8px; min-width: 0; }
+.family { background: #fffdf7; border: 1px solid #e4d7ba; border-radius: 16px; min-width: 0; padding: 8px 12px; }
+.familyButton {
+  width: 100%; min-height: 45px; border: 0; background: transparent;
+  color: #20314a; font: inherit; font-size: 15px; font-weight: 800; text-align: left; cursor: pointer;
+}
+.familyButton:focus-visible, .medal summary:focus-visible, .medal button:focus-visible { outline: 2px solid #277466; outline-offset: 2px; }
+.familyMark {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px;
+  border: 1px solid #b4d7c7; border-radius: 10px; background: #e8f3e9; color: #22695c; font-size: 20px;
+}
+.familyButton small { color: #66717b; font-size: 12px; font-weight: 650; margin-left: auto; }
+.chevron { color: #347c6c; font-size: 20px; width: 20px; text-align: center; }
+.medalGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 5px 0 8px; }
+.medalGrid[hidden] { display: none; }
+.medal {
+  min-width: 0; padding: 10px; border: 1px solid #e5d9bf; border-radius: 14px; background: #f8f4e9;
+  color: #20314a;
+}
+.earned { background: #fff1d2; border-color: #dfb766; }
+.medal summary { display: flex; align-items: center; gap: 8px; min-height: 48px; list-style: none; cursor: pointer; border-radius: 8px; }
+.medal summary::-webkit-details-marker { display: none; }
+.medalText { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.medalText strong, .historyBadge strong { font-size: 13px; line-height: 1.35; }
+.medalText small { font-size: 10px; color: #596674; font-weight: 650; }
+.miniTrack { height: 4px; margin-top: 2px; }
+.medalDetail { display: grid; gap: 5px; border-top: 1px solid #e6d9bd; margin-top: 9px; padding-top: 8px; }
+.medalDetail p { color: #52606d; font-size: 12px; line-height: 1.55; margin: 0; }
+.medalDetail button {
+  min-height: 42px; background: #fffdf5; border: 1px solid #c49448; border-radius: 9px;
+  color: #654321; font: inherit; font-size: 12px; font-weight: 750; cursor: pointer;
+}
+.historyHeading { font-size: 15px; font-weight: 800; margin: 5px 0; }
+.historyBadge { align-items: flex-start; }
+.historyBadge > span { font-size: 24px; }
+.wardrobeShelf { color: #20314a; border: 1px solid #e5d5b2; background: #fffaef; border-radius: 20px; padding: 14px; min-width: 0; }
+.shelfSummary { min-height: 44px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; list-style: none; }
+.shelfSummary::-webkit-details-marker { display: none; }
+.shelfSummary > span:first-child { display: grid; gap: 2px; }
+.shelfSummary b { font-size: 17px; }
+.shelfSummary small { color: #53616d; font-size: 12px; }
+.shelfSummary > span:last-child { color: #287467; font-size: 22px; }
+.wardrobeShelf[open] .shelfSummary > span:last-child { transform: rotate(180deg); }
+.shelfSummary:focus-visible, .setCard button:focus-visible { outline: 2px solid #277466; outline-offset: 2px; }
+.shelfHeader { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.shelfHeader h3 { margin: 0; font-size: 18px; font-weight: 800; }
+.setGrid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-top: 10px; }
+.setCard { min-width: 0; border: 1px solid #dfd3b8; background: #fffdf7; border-radius: 13px; padding: 10px; display: grid; gap: 5px; align-content: start; }
+.setArt { height: 54px; display: grid; place-items: center; border-radius: 9px; overflow: hidden; }
+.setCard strong { font-size: 13px; overflow-wrap: anywhere; }
+.setCard button {
+  min-height: 42px; border: 1px solid #2b7365; background: #2b7365; color: white;
+  border-radius: 9px; font: inherit; font-size: 12px; font-weight: 750; cursor: pointer;
+}
+.setCard button:disabled { background: #e9e4d6; border-color: #d9cfb9; color: #59636c; cursor: not-allowed; }
+@media (max-width: 850px) { .medalGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) {
+  .medalGrid { grid-template-columns: 1fr; }
+  .setGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .levelCard { padding: 10px; gap: 9px; }
+  .seal { width: 48px; height: 48px; flex-basis: 48px; }
+  .seal svg { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .collection *, .wardrobeShelf * { scroll-behavior: auto; animation-duration: .01ms; transition-duration: .01ms; }
+}

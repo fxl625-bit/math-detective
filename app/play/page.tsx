@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import Link from 'next/link';
 import { ArrowLeft, Check, X, ArrowUpRight, ArrowDownRight, ShieldCheck, Lightbulb, Calculator } from 'lucide-react';
 import LogicRankingGuide from '@/components/LogicRankingGuide';
@@ -42,6 +42,7 @@ import ConceptLab from '@/components/lesson/ConceptLab';
 import { inferAnswerSchema } from '@/lib/answerSchema';
 import { appendUniqueEvent, createEventIdentity } from '@/lib/learningEvents';
 import IndependentQuestion from '@/components/lesson/IndependentQuestion';
+import CaseSignal from '@/components/CaseSignal';
 
 declare global {
   interface Window {
@@ -82,6 +83,7 @@ function PlayPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { state, completeQuestion, commitGameState } = useGameState();
+  const reducedMotion = useReducedMotion();
   const sessionIdRef = useRef(`session-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   const [lesson, setLesson] = useState<TodayLesson | null>(null);
@@ -487,7 +489,8 @@ function PlayPageContent() {
 
   useEffect(() => {
     const e2eEnabled = searchParams.get('e2e') === '1';
-    if (!e2eEnabled || typeof window === 'undefined') return;
+    // The first render has no lesson. Expose the test controls only after hydration.
+    if (!e2eEnabled || !lesson || typeof window === 'undefined') return;
 
     const testApi = {
       getLesson: () => lessonRef.current,
@@ -655,6 +658,7 @@ function PlayPageContent() {
           <Link href="/" prefetch={false} aria-label="返回首页" className="case-back"><ArrowLeft /></Link>
           <h1 className="text-xl font-extrabold">今日任务完成</h1>
         </div>
+        <CaseSignal lesson={lesson} events={state.learningEvents} />
         <section className="case-summary">
           <DetectiveMascot {...getEquippedLook(state)} mood="excited" size="md" showMessage={false} />
           <div>
@@ -684,7 +688,7 @@ function PlayPageContent() {
         </a>
         <TomorrowPreviewCard preview={tomorrowPreview} variant="full" />
         <AppButton variant="secondary" size="lg" fullWidth onClick={() => router.push('/')}>返回首页</AppButton>
-        <Confetti show={showConfetti} />
+        <Confetti show={showConfetti && !reducedMotion} />
       </PageContainer>
     );
   }
@@ -743,6 +747,15 @@ function PlayPageContent() {
     const conceptGrade = typeof snapshotGrade === 'string' && /^G[1-6]$/.test(snapshotGrade)
       ? snapshotGrade as 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6'
       : 'G1';
+    // Count only consecutive first-try original answers in this lesson, without recorded support.
+    let independentRun = 0;
+    for (let i = lesson.currentStepIndex; i >= 0; i--) {
+      const candidate = lesson.steps[i];
+      if (candidate.solving?.outcome !== 'first_independent' || !candidate.solving.finalCorrect
+        || !candidate.questionInstanceId
+        || state.learningEvents?.some(event => event.questionInstanceId === candidate.questionInstanceId && event.eventType === 'support_used')) break;
+      independentRun++;
+    }
 
   return (
     <PageContainer className="case-play">
@@ -782,6 +795,7 @@ function PlayPageContent() {
               (i === lesson.currentStepIndex ? 'bg-[#e99820]' : item.status === 'completed' ? 'bg-teal-600' : 'bg-slate-200')} />)}
           </div>
         </div>
+        <CaseSignal lesson={lesson} events={state.learningEvents} />
       </header>
       <div className="case-guide">
         <DetectiveMascot {...getEquippedLook(state)} mood={currentStep.solving?.finalCorrect ? 'happy' : 'thinking'} size="sm" showMessage={false} />
@@ -827,6 +841,9 @@ function PlayPageContent() {
           onSubmitAnswer={handleSubmitAnswer}
           onAction={runLessonAction}
           disabled={isAdvancing || Boolean(pendingStorageRetry)}
+          grade={conceptGrade}
+          independentRun={independentRun}
+          onSupportUsed={recordLearningSupport}
         />
       </AnimatePresence>
 
@@ -850,7 +867,7 @@ function PlayPageContent() {
         message={feedback.message}
         onClose={() => setFeedback((f) => ({ ...f, show: false }))}
       />
-      <Confetti show={showConfetti} />
+      <Confetti show={showConfetti && !reducedMotion} />
     </PageContainer>
   );
 }
@@ -953,7 +970,7 @@ function AutoRebuildPlaceholder() {
 function PhaseAwareStep({
   step, phase, question, visual,
   onPhaseAdvance, onStepComplete, onPhaseBack, onWrongAnswer,
-  onSubmitAnswer, onAction, disabled,
+  onSubmitAnswer, onAction, disabled, grade, independentRun, onSupportUsed,
 }: {
   step: LessonStep;
   phase: StepPhase | null;
@@ -966,6 +983,9 @@ function PhaseAwareStep({
   onSubmitAnswer: (inputAnswer: string, questionId: string) => void;
   onAction: (action: LessonAction, payload: LessonActionPayload, source: string) => boolean;
   disabled: boolean;
+  grade: 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6';
+  independentRun: number;
+  onSupportUsed: (supportId: string) => void;
 }) {
   if (!phase) return null;
 
@@ -982,6 +1002,9 @@ function PhaseAwareStep({
         ? onPhaseAdvance()
         : onStepComplete(true)}
       disabled={disabled}
+      grade={grade}
+      independentRun={independentRun}
+      onSupportUsed={onSupportUsed}
     />
   );
 }

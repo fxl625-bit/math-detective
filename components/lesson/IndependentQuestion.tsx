@@ -11,6 +11,8 @@ import AppButton from '@/components/ui/AppButton';
 import { formatAnswer, isAnswerComplete } from '@/lib/answerPresentation';
 import Scratchpad from './Scratchpad';
 import AppCard from '@/components/ui/AppCard';
+import V3ClueLab from './V3ClueLab';
+import { CaseFeedback, ReasoningPath } from './V3LessonFeedback';
 
 interface IndependentQuestionProps {
   question: Question;
@@ -19,6 +21,9 @@ interface IndependentQuestionProps {
   onSubmitAnswer: (inputAnswer: string, questionId: string) => void;
   onContinue: () => void;
   disabled?: boolean;
+  grade: 'G1' | 'G2' | 'G3' | 'G4' | 'G5' | 'G6';
+  independentRun: number;
+  onSupportUsed: (supportId: string) => void;
 }
 
 type AnswerValue = string | Record<string, string>;
@@ -28,7 +33,7 @@ function serializeAnswer(value: AnswerValue): string {
 }
 
 export default function IndependentQuestion({
-  question, step, onAction, onSubmitAnswer, onContinue, disabled = false,
+  question, step, onAction, onSubmitAnswer, onContinue, disabled = false, grade, independentRun, onSupportUsed,
 }: IndependentQuestionProps) {
   const [answer, setAnswer] = useState<AnswerValue>('');
   const [transferAnswer, setTransferAnswer] = useState<AnswerValue>('');
@@ -126,6 +131,9 @@ export default function IndependentQuestion({
   if (isOriginalCorrect) {
     return (
       <section className="space-y-4">
+        <CaseFeedback independentRun={independentRun} outcome={independentRun > 0 ? 'independent'
+          : evidence?.outcome === 'retry_correct' ? 'retry'
+            : evidence && (evidence.hintCount > 0 || evidence.outcome === 'first_independent') ? 'supported' : 'unknown'} />
         <AppCard variant="green">
           <h2 className="font-extrabold text-green-800" data-testid="question-review">回答正确！</h2>
           <p className="mt-2">答案：{solvedAnswer}</p>
@@ -188,8 +196,10 @@ export default function IndependentQuestion({
           <AppButton data-testid="submit-answer" variant="success" size="lg" fullWidth type="submit" disabled={!isAnswerComplete(answer, schema) || disabled}>提交答案</AppButton>
         </form>
       </div>
+      <V3ClueLab key={step.questionInstanceId || question.id} question={question} grade={grade} onSupportUsed={onSupportUsed} />
       {helpActive && task && (
         <AppCard variant="purple">
+          <ReasoningPath tasks={tasks} index={helpTaskIndex} />
           <h2 ref={helpPanel} className="mb-3 font-extrabold text-purple-800">想一想</h2>
           <p className="mb-3" data-testid="help-task">{task.prompt}</p>
           <div className="space-y-2">

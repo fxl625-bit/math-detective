@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
+import { CaseSeal } from '@/components/lesson/V3LessonFeedback';
+import styles from './lesson/V3LessonFeedback.module.css';
 
 interface FeedbackOverlayProps {
   show: boolean;
@@ -23,12 +25,14 @@ export default function FeedbackOverlay({
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const continueRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
   useEffect(() => {
     if (!show) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     continueRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); return; }
       if (event.key !== 'Tab' || !dialogRef.current) return;
       const buttons = [...dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')];
       if (!buttons.length) return;
@@ -38,15 +42,7 @@ export default function FeedbackOverlay({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => { document.removeEventListener('keydown', onKeyDown); previousFocus?.focus(); };
-  }, [show, onClose]);
-  const bgColor =
-    type === 'success'
-      ? 'bg-green-100 border-green-400'
-      : type === 'hint'
-        ? 'bg-yellow-100 border-yellow-400'
-        : 'bg-blue-100 border-blue-400';
-
-  const emoji = type === 'success' ? '🎉' : type === 'hint' ? '💡' : '📋';
+  }, [show]);
 
   return (
     <AnimatePresence>
@@ -64,10 +60,10 @@ export default function FeedbackOverlay({
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className={`relative max-w-md w-full rounded-3xl border-2 ${bgColor} p-6 shadow-xl`}
-            initial={reducedMotion ? false : { scale: 0.8, y: 20 }}
+            className="relative max-w-md w-full rounded-3xl border border-[#d5bf94] bg-[#fff7e5] p-6 text-[#20364b] shadow-xl"
+            initial={reducedMotion ? false : { scale: 0.96, y: 10 }}
             animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.8, y: 20 }}
+            exit={reducedMotion ? { opacity: 0 } : { scale: 0.96, y: 10 }}
             transition={{ duration: reducedMotion ? 0 : 0.2 }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -80,13 +76,7 @@ export default function FeedbackOverlay({
               <X size={16} />
             </button>
             <div className="text-center">
-              <motion.div
-                className="text-5xl mb-3"
-                animate={reducedMotion ? undefined : { scale: [1, 1.2, 1] }}
-                transition={reducedMotion ? undefined : { duration: 0.5, repeat: 2 }}
-              >
-                {emoji}
-              </motion.div>
+              <div className={styles.overlaySeal}><CaseSeal variant={type} /></div>
               <p
                 id={titleId}
                 className={`text-lg font-bold ${

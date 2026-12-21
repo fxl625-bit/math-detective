@@ -1,5 +1,5 @@
 /* Public, local-only application shell. Change RELEASE for each shell release. */
-const RELEASE = '2.17.0';
+const RELEASE = '3.0.0';
 const PREFIX = 'math-detective-shell-';
 const META = 'math-detective-offline-metadata';
 const POINTER = '/__math_detective_offline_snapshot__';

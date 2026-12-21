@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { AvatarItem, FoxThemeId } from '@/data/avatarItems';
 import FoxIllustration from '@/components/rewards/FoxIllustration';
+import MascotSetEffect from '@/components/rewards/MascotSetEffect';
+import { getMascotSetEffect } from '@/components/rewards/collectionLooks';
 
 interface DetectiveMascotProps {
   mood?: 'happy' | 'thinking' | 'encourage' | 'excited';
@@ -13,6 +15,8 @@ interface DetectiveMascotProps {
   onMessageEnd?: () => void;
   decorations?: AvatarItem[];
   themeId?: FoxThemeId;
+  /** Optional canvas width for a larger preview; normal callers use size. */
+  artSize?: number;
 }
 
 const SIZE_MAP = { sm: 64, md: 96, lg: 128 } as const;
@@ -58,10 +62,10 @@ function TypingBubble({ messages, onMessageEnd }: { messages: string[]; onMessag
 }
 
 export default function DetectiveMascot({
-  mood = 'happy', size = 'md', message, showMessage = true, onMessageEnd, decorations, themeId,
+  mood = 'happy', size = 'md', message, showMessage = true, onMessageEnd, decorations, themeId, artSize,
 }: DetectiveMascotProps) {
   const reducedMotion = Boolean(useReducedMotion());
-  const px = SIZE_MAP[size];
+  const px = artSize || SIZE_MAP[size];
   const messages = useMemo(() => Array.isArray(message) ? message : typeof message === 'string' && message.length ? [message] : null, [message]);
   const safeItems = decorations || [];
   const slotLast: Record<string, AvatarItem> = {};
@@ -74,14 +78,16 @@ export default function DetectiveMascot({
   const selectedTheme = themeId || [...resolved].reverse().find((item) => item.themeId)?.themeId || 'classic';
   const vectorItems = resolved.filter((item) => item.artKey);
   const legacyItems = resolved.filter((item) => !item.artKey);
+  const setEffect = selectedTheme !== 'classic' && getMascotSetEffect(resolved, selectedTheme);
 
   const characterElement = <motion.div
-    className="relative inline-block select-none"
+    className="relative inline-block max-w-full select-none"
     style={{ width: px, height: px * 280 / 240 }}
     whileHover={reducedMotion ? undefined : { scale: 1.04, rotate: [0, -2, 2, 0] }}
     transition={{ duration: .35 }}
   >
     <FoxIllustration themeId={selectedTheme} items={vectorItems} mood={mood} size={px} />
+    {setEffect && <MascotSetEffect theme={selectedTheme} />}
     {legacyItems.map((item) => <motion.span
       key={item.id}
       aria-hidden="true"

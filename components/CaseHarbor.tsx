@@ -8,13 +8,13 @@ export default function CaseHarbor() {
       <pattern id="bay-bricks" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M0 1H7M8 8H14" stroke="#cbaf8d" strokeWidth="2"/></pattern>
     </defs>
     <path fill="url(#bay-sky)" d="M0 0h680v300H0z"/>
-    <circle cx="588" cy="88" r="60" fill="#fffbcb" opacity=".5"/><circle cx="588" cy="88" r="45" fill="#ffdb77"/>
-    <g fill="#fffdf0">
+    <circle className="harbor-glow" cx="588" cy="88" r="60" fill="#fffbcb" opacity=".5"/><circle cx="588" cy="88" r="45" fill="#ffdb77"/>
+    <g className="harbor-clouds" fill="#fffdf0">
       <path d="M508 54q3-13 17-11 14-27 35-3 15-4 19 14z"/>
       <path d="M338 79q4-15 21-13 9-16 24-7 13-28 42 1 19-2 22 19z"/>
       <path d="M580 121q4-12 22-13 6-24 27-19 23-29 51-4v36z"/>
     </g>
-    <g fill="none" stroke="#305f74" strokeWidth="2.8" strokeLinecap="round"><path d="M466 52q7 0 11 6 4-9 13-10m-44 22q6-1 9 4 4-7 10-7m47 16q5-1 8 3 3-6 8-6"/></g>
+    <g className="harbor-gulls" fill="none" stroke="#305f74" strokeWidth="2.8" strokeLinecap="round"><path d="M466 52q7 0 11 6 4-9 13-10m-44 22q6-1 9 4 4-7 10-7m47 16q5-1 8 3 3-6 8-6"/></g>
     <path fill="#8fcebd" d="M150 174q160-120 267-44t165 20q63-57 98-30v90H150z"/>
     <path fill="#589faf" d="M96 190q115-70 190-51t90 26q71-31 135 8 59 12 84-11t85-30v80H96z"/>
     <g fill="#ffe9aa" stroke="#477f92" strokeWidth="1.8">

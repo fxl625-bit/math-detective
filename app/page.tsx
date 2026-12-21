@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BadgeCheck, BookOpenCheck, Calculator, Check, ChevronRight, Coins, Compass, Flame, Footprints, Gift, Lightbulb, MapPinned, Search, Settings2, Shirt, TabletSmartphone, Trophy } from 'lucide-react';
+import { ArrowRight, BookOpenCheck, Calculator, Check, ChevronRight, Coins, Compass, Flame, Gift, Trees, Search, Settings2, Shirt, TabletSmartphone } from 'lucide-react';
+import { caseChapter } from '@/lib/caseChapters';
+import IslandChart from '@/components/IslandChart';
+import { playChime } from '@/components/CaseSignal';
 import CaseHarbor from '@/components/CaseHarbor';
 import AchievementMedal from '@/components/rewards/AchievementMedal';
 import { getEquippedLook } from '@/data/avatarItems';
@@ -100,7 +103,7 @@ export default function DashboardPage() {
     unique_questions: '道不同的题', active_days: '天练习', corrected_questions: '道错题订正',
     independent_first_try: '道独立首答', challenge_questions: '道提高或奥数题', distinct_skills: '种不同的方法',
   };
-  const pathIcons = [Footprints, Lightbulb, Compass, MapPinned, BadgeCheck, Trophy];
+  const chapter = caseChapter(lesson, state.learningEvents, lessonSettings.grade);
   const lessonTitle = activeUnit?.title ?? '今日数学任务';
   const extraCount = Math.min(30, Math.max(0, displaySettings.dailyGoal - 6));
   const resumeIndex = lesson.steps.findIndex(step => step.id === currentStep?.id);
@@ -108,7 +111,7 @@ export default function DashboardPage() {
     ? '继续相似题' : currentStep?.solving?.phase === 'explanation' || currentStep?.solving?.phase === 'review'
       ? '继续看讲解' : courseStarted ? '继续第 ' + (Math.max(0, resumeIndex) + 1) + ' 题' : '开始今日任务';
 
-  return <div className="case-home">
+  return <div className="case-home" data-tier={chapter.tier}>
     <header className="case-header">
       <div className="case-brand">
         <span className="brand-mark"><Search size={24} strokeWidth={3}/></span>
@@ -137,10 +140,11 @@ export default function DashboardPage() {
         <section aria-labelledby="today-lesson-title" className="case-banner">
           <CaseHarbor/>
           <div className="case-intro">
-            <p className="case-kicker"><Compass size={16}/>{lessonScopeKnown ? gradeNames[lessonSettings.grade] : '之前的课程'} · {lessonDone ? '任务完成' : lesson.date === getDateString(today) ? '今日探案' : '上次的任务'}</p>
-            <h2 id="today-lesson-title">{lessonTitle}</h2>
+            <p className="case-kicker"><Compass size={16}/>{lessonScopeKnown ? gradeNames[lessonSettings.grade] : '之前的课程'} · {lessonDone ? '任务完成' : lesson.date === getDateString(today) ? '第 ' + (chapter.index + 1) + ' 章' : '上次的任务'}</p>
+            <h2 id="today-lesson-title">{chapter.story.title}</h2>
+            <p className="unit-ribbon">{lessonTitle}</p>
             <p className="case-subtitle">{lessonDone ? '今日课程已完成' : currentStep ? '第 ' + (resumeIndex + 1) + ' 关 · ' + (roleNames[currentStep.role || ''] || currentStep.title) : '准备出发'}</p>
-            <a className="case-cta" data-testid={lessonDone ? 'extra-practice' : 'start-lesson'}
+            <a className="case-cta" onClick={() => playChime()} data-testid={lessonDone ? 'extra-practice' : 'start-lesson'}
               href={lessonDone ? (extraCount ? '/mental-math?count=' + extraCount : '/mental-math') : '/play'}>
               {lessonDone ? (extraCount ? '自选加练 ' + extraCount + ' 题' : '自选口算练习') : stage}
               <ArrowRight size={20} strokeWidth={3}/>
@@ -151,27 +155,12 @@ export default function DashboardPage() {
             <span><Shirt size={15}/>换装</span>
           </a>
         </section>
-        <section className="trail-sheet" data-testid="lesson-progress">
-          <div className="trail-heading"><h2>今日路线</h2>
-            <span role="progressbar" aria-label="本课任务进度" aria-valuenow={completedCount} aria-valuemin={0} aria-valuemax={lesson.steps.length}>{completedCount} / {lesson.steps.length} 关</span>
-          </div>
-          <ol className="case-trail">
-            {lesson.steps.map((step, index) => {
-              const done = step.status === 'completed';
-              const active = currentStep?.id === step.id && !lessonDone;
-              const Icon = done ? Check : pathIcons[index] || Search;
-              return <li key={step.id} aria-current={active ? 'step' : undefined} className={done ? 'trail-done' : active ? 'trail-now' : ''}>
-                <span className="trail-stop"><Icon size={23} strokeWidth={2.5}/></span>
-                <span>{roleNames[step.role || ''] || step.title}</span>
-                <span className="sr-only">{done ? '已完成' : active ? '进行中' : '未开始'}</span>
-              </li>;
-            })}
-          </ol>
-        </section>
+        <IslandChart key={lesson.lessonId || lesson.date} lesson={lesson} events={state.learningEvents}/>
         <div className="case-library">
           <a href="/mistakes" className="case-shortcut"><span><BookOpenCheck/></span><div><strong>错题本</strong>
             <p>{pending ? '今天可以订正 ' + pending + ' 道' : state.mistakes.length ? '回顾做过的题' : '还没有错题'}</p></div><ChevronRight/></a>
           <a href="/mental-math?count=5" className="case-shortcut"><span><Calculator/></span><div><strong>口算练习</strong><p>来一组 5 题热热身</p></div><ChevronRight/></a>
+          <a href="/mistakes#knowledge-tree" className="case-shortcut"><span><Trees/></span><div><strong>知识树</strong><p>看看还要练什么</p></div><ChevronRight/></a>
         </div>
       </div>
       <aside className="case-aside">
@@ -188,7 +177,7 @@ export default function DashboardPage() {
             })}
           </div>
           <button type="button" className="case-checkin" disabled={checkedIn}
-            onClick={() => { const result = claimDailyCheckin(); setCheckinMessage(result.message); }}>
+            onClick={() => { const result = claimDailyCheckin(); setCheckinMessage(result.message); if (result.ok && result.pointsDelta > 0) playChime('correct'); }}>
             {checkedIn ? <><Check size={18}/>每日签到 · 今天已领取</> : <><Gift size={19}/>每日签到 · +0.5 积分</>}
           </button>
           {checkinMessage && <p role="status" className="mt-2 text-center text-sm text-teal-900">{checkinMessage}</p>}

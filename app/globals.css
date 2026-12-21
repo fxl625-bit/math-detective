@@ -6,7 +6,7 @@
 @source "../hooks";
 
 @theme inline {
-  --color-background: #f5f8f6;
+  --color-background: #faf8f0;
   --color-foreground: #203255;
   --font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-mono: ui-monospace, Consolas, monospace;
@@ -23,7 +23,7 @@
 }
 
 body {
-  background: #f5f8f6;
+  background: #faf8f0;
   color: #203255;
   font-family: var(--font-sans), 'PingFang SC', 'Microsoft YaHei', sans-serif;
   overscroll-behavior: none;
@@ -160,7 +160,7 @@ button:enabled, summary { cursor: pointer; }
 .case-grid, .case-main, .case-aside { display: grid; align-items: start; gap: 18px; min-width: 0; }
 .case-grid { grid-template-columns: minmax(0,1fr) 330px; gap: 24px; }
 .case-grid:not(:nth-child(2)) { margin-top: 16px; }
-.case-banner, .trail-sheet, .case-week, .case-medal, .case-wallet, .case-shortcut {
+.case-banner, .case-week, .case-medal, .case-wallet, .case-shortcut {
   border: 1px solid #d8e4e3; background: white; box-shadow: 0 3px 0 #dfe9e6; border-radius: 24px; min-width: 0;
 }
 .case-banner { overflow: hidden; isolation: isolate; position: relative; background: #d3f5ed; min-height: 295px; padding: 34px; border-color: #b0dfd3; display: flex; align-items: center; }
@@ -177,17 +177,8 @@ button:enabled, summary { cursor: pointer; }
 .case-partner > span { background: #fffffff5; border-radius: 30px; font-weight: 750; font-size: 13px; padding: 5px 13px; gap: 5px; line-height: 20px; box-shadow: 0 2px 4px #1b4f6026; z-index: 1; }
 @keyframes bob-boat { 0%,100% { transform: translate(0,0); } 50% { transform: translate(12px,2px); } }
 .case-boat { animation: bob-boat 7s ease-in-out infinite; }
-.trail-sheet { padding: 20px 24px 24px; }
 .trail-heading h2 { font-size: 18px; }
 .trail-heading > span { font-weight: 700; color: #087766; font-size: 14px; gap: 4px; }
-.case-trail { display: flex; margin-top: 22px; align-items: flex-start; }
-.case-trail li { flex: 1; min-width: 0; display: grid; justify-items: center; position: relative; color: #53647b; font-size: 14px; font-weight: 650; gap: 12px; text-align: center; }
-.case-trail li:not(:last-child)::after { content:""; position:absolute; border-top:3px dashed #d3dfdf; left: calc(50% + 28px); width: calc(100% - 56px); top: 22px; }
-.trail-stop { background: #f2f5f7; color: #62758c; border: 2px solid #e0e8eb; border-radius: 50%; width: 46px; height: 46px; display: grid; place-items:center; box-shadow: 0 3px #dfe6ea; }
-.case-trail .trail-now { color: #85500b; font-weight: 800; }
-.trail-now .trail-stop { color: #754406; background: #ffce58; border-color: #ffdf82; box-shadow: 0 4px #d99222, 0 1px 0 6px #fff4ce; transform: translateY(-2px); }
-.trail-done .trail-stop { background: #087766; color: white; border-color: #087766; box-shadow: 0 3px #075849; }
-.case-trail .trail-done::after { border-color: #60b8a7 !important; }
 .case-library { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .case-shortcut, .case-medal, .case-wallet { padding: 18px 20px; gap: 14px; transition: transform .15s; }
 .case-shortcut:hover, .case-medal:hover, .case-wallet:hover { transform: translateY(-2px); }
@@ -217,8 +208,6 @@ button:enabled, summary { cursor: pointer; }
   .case-home { padding:0 16px 16px; }
   .case-banner { min-height: 248px; padding: 24px; }
   .case-partner > div { transform: scale(1.16); }
-  .trail-sheet { padding: 18px 12px; }
-  .case-trail li { font-size: 13px; }
   .case-shortcut { gap: 10px; padding: 16px; }
 }
 @media (max-width: 870px) {
@@ -250,13 +239,7 @@ button:enabled, summary { cursor: pointer; }
   .case-partner { right: 6%; width: 34%; bottom: 7%; }
   .case-partner > div { transform: scale(.84); }
   .case-partner > span { padding: 3px 10px; font-size: 12px; }
-  .case-trail { margin-top: 15px; }
-  .case-trail li { font-size: 12px; gap: 10px; }
-  .case-trail li:not(:last-child)::after { top: 17px; left:calc(50% + 21px); width:calc(100% - 42px); border-top-width:2px; }
-  .trail-stop { width: 34px; height:34px; }
-  .trail-stop svg { width:18px; }
   .trail-heading h2 { font-size: 17px; }
-  .trail-sheet { padding: 14px 10px 17px; border-radius: 20px; }
   .trail-heading { padding: 0 6px; }
   .case-shortcut { padding: 13px 10px; gap: 8px; border-radius: 18px; }
   .case-shortcut > span { width: 34px; height: 36px; border-radius: 12px; }
@@ -275,7 +258,6 @@ button:enabled, summary { cursor: pointer; }
   .case-controls > * { padding: 0 7px; font-size:13px; }
   .case-partner > div { transform:scale(.74); }
   .case-cta { padding: 0 12px; font-size: 16px; }
-  .case-trail li > span:nth-child(2) { max-width: 2.2em; }
 }
 
 /* Keep the question, draft and answer in one reading column. */

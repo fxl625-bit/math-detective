@@ -34,6 +34,8 @@ import { getPracticeCount } from '@/lib/mistakeReview';
 import { learningUnits } from '@/lib/curriculum/learningPath';
 import { reduceLearningMetrics, type SkillLearningMetric } from '@/lib/learningMetrics';
 import { getPointsBalance } from '@/lib/familyPoints';
+import GrowthReport from '@/components/growth/GrowthReport';
+import { getGrowthSkillLabel } from '@/lib/growthTree';
 
 const GRADE_OPTIONS: { value: GradeBand; label: string }[] = [
   { value: 'G1', label: '一年级' },
@@ -174,6 +176,8 @@ export default function ParentReportPage() {
       </div>
       {showSettings && <LearningSettingsPanel settings={settings} courseStatus={courseStatus} onSave={saveParentSettings} onClose={() => setShowSettings(false)} />}
 
+      <GrowthReport state={state} />
+
       <section className="case-sheet">
         <h2 className="font-extrabold text-lg text-slate-900">孩子是怎样做出来的</h2>
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-teal-50 p-4 text-teal-900">
@@ -273,7 +277,7 @@ export default function ParentReportPage() {
                 <div className="space-y-2">
                   {group.metrics.sort((a, b) => a.role.localeCompare(b.role) || a.skillId.localeCompare(b.skillId)).map(metric => (
                     <div key={metric.metricId} className="rounded-lg bg-blue-50/60 p-2 text-sm text-gray-800">
-                      <p className="font-semibold">{ROLE_LABELS[metric.role] ?? '角色未知'} · {metric.skillId.split(':').pop()?.replace(/-/g, ' ') || '技能未知'}</p>
+                      <p className="font-semibold">{ROLE_LABELS[metric.role] ?? '角色未知'} · {getGrowthSkillLabel(metric.skillId) || '历史知识点（名称待补全）'}</p>
                       <p className="text-xs text-gray-600">首答：{metric.firstAnswerCount ? `${Math.round((metric.firstTryAccuracy ?? 0) * 100)}%（${metric.firstCorrectCount}/${metric.firstAnswerCount}）` : '—（尚无可信首答）'}　独立完成：{metric.independentCompletions}　辅助完成：{metric.assistedCompletions}　完成题次：{metric.completedQuestionInstances}</p>
                     </div>
                   ))}

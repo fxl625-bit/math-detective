@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, ChevronUp, BookOpenCheck, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronUp, BookOpenCheck, RotateCcw, Network } from 'lucide-react';
 import { useGameState } from '@/hooks/useGameState';
 import { AnswerInputRouter } from '@/components/lesson/AnswerInputRouter';
 import DetectiveMascot from '@/components/DetectiveMascot';
@@ -10,7 +10,9 @@ import AppCard from '@/components/ui/AppCard';
 import PageContainer from '@/components/layout/PageContainer';
 import { inferAnswerSchema } from '@/lib/answerSchema';
 import { formatAnswer, isAnswerComplete } from '@/lib/answerPresentation';
-import { getReviewQuestion, getReviewRecordId, hasViewedMistakeExplanation, isMistakeCorrected, isPracticeAvailable, revealMistakeExplanation, submitMistakeReview } from '@/lib/mistakeReview';
+import { getReviewRecordId, hasViewedMistakeExplanation, isMistakeCorrected, revealMistakeExplanation, submitMistakeReview } from '@/lib/mistakeReview';
+import { buildGrowthTree, getGrowthReviewQuestion, isGrowthPracticeAvailable, type GrowthSkill } from '@/lib/growthTree';
+import KnowledgeTree from '@/components/growth/KnowledgeTree';
 
 type AnswerValue = string | Record<string, string>;
 
@@ -31,6 +33,9 @@ export default function MistakesPage() {
   const [intentIds, setIntentIds] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [showSolution, setShowSolution] = useState<Record<string, boolean>>({});
+  const [treeOpen, setTreeOpen] = useState(false);
+  const [initialSkill, setInitialSkill] = useState<string | undefined>();
+  const [skillFilter, setSkillFilter] = useState<string | null>(null);
   useEffect(() => setMounted(true), []);
   const [reviewDay, refreshReviewDay] = useState(() => new Date().toDateString());
   useEffect(() => {
@@ -49,13 +54,24 @@ export default function MistakesPage() {
   }, [reviewDay]);
 
   const mistakes = useMemo(() => [...(state.mistakes || [])].reverse(), [state.mistakes]);
-  const available = mistakes.filter(row => isPracticeAvailable(state, row));
+  const growth = useMemo(() => buildGrowthTree(state), [state]);
+  const growthSkills = useMemo(() => [...growth.grades.flatMap(grade => grade.units.flatMap(unit => unit.skills)), growth.unassigned], [growth]);
+  const selectedSkill = growthSkills.find(skill => skill.id === skillFilter);
+  const available = mistakes.filter(row => isGrowthPracticeAvailable(state, row)
+    && (!selectedSkill || selectedSkill.recordIds.includes(getReviewRecordId(row))));
   useEffect(() => {
     function applyPracticeHash() {
+      if (window.location.hash === '#knowledge-tree') {
+        const requested = new URLSearchParams(window.location.search).get('skill') || undefined;
+        setInitialSkill(requested);
+        setTreeOpen(true);
+        return;
+      }
       if (window.location.hash !== '#practice') return;
       const current = getState();
-      const first = [...(current.mistakes || [])].reverse().find(row => isPracticeAvailable(current, row));
+      const first = [...(current.mistakes || [])].reverse().find(row => isGrowthPracticeAvailable(current, row));
       setFilter('practice');
+      setSkillFilter(null);
       if (first) {
         const id = getReviewRecordId(first);
         setExpanded(id);
@@ -69,8 +85,19 @@ export default function MistakesPage() {
   useEffect(() => {
     if (practiceTarget) document.getElementById(`mistake-${practiceTarget}`)?.scrollIntoView({ block: 'nearest' });
   }, [practiceTarget, filter]);
-  const visibleMistakes = mistakes.filter(row => filter === 'all'
-    || (filter === 'completed' ? isMistakeCorrected(row) : isPracticeAvailable(state, row) || getReviewRecordId(row) === practiceTarget));
+  const visibleMistakes = mistakes.filter(row => (!selectedSkill || selectedSkill.recordIds.includes(getReviewRecordId(row)))
+    && (filter === 'all' || (filter === 'completed' ? isMistakeCorrected(row) : isGrowthPracticeAvailable(state, row) || getReviewRecordId(row) === practiceTarget)));
+
+  function startSkillPractice(skill: GrowthSkill) {
+    const first = mistakes.find(row => skill.availableIds.includes(getReviewRecordId(row)) && isGrowthPracticeAvailable(state, row));
+    setSkillFilter(skill.id);
+    setFilter('practice');
+    if (first) {
+      const id = getReviewRecordId(first);
+      setExpanded(id);
+      setPracticeTarget(id);
+    }
+  }
 
   function openNext(currentId: string) {
     const index = available.findIndex(row => getReviewRecordId(row) === currentId);
@@ -86,7 +113,11 @@ export default function MistakesPage() {
   function submit(record: (typeof mistakes)[number], recordId: string) {
     if (busy[recordId]) return;
     const answer = answers[recordId] ?? '';
-    const question = getReviewQuestion(record);
+    const question = getGrowthReviewQuestion(record);
+    if (!question) {
+      setMessages(current => ({ ...current, [recordId]: '这道题暂不符合练习条件。' }));
+      return;
+    }
     if (question && !isAnswerComplete(answer, question.answerSchema || inferAnswerSchema(question))) {
       setMessages(current => ({ ...current, [recordId]: '请先把答案填完整。' }));
       return;
@@ -117,6 +148,7 @@ export default function MistakesPage() {
   }
 
   function toggleExplanation(recordId: string, record: (typeof mistakes)[number]) {
+    if (!getGrowthReviewQuestion(record)) return;
     setPracticeTarget(recordId);
     const currentState = getState();
     const visible = showSolution[recordId] ?? false;
@@ -143,12 +175,28 @@ export default function MistakesPage() {
         <div className="grid h-12 w-12 place-items-center rounded-2xl bg-teal-100 text-teal-800"><BookOpenCheck size={25} /></div>
         <div><h1 className="text-2xl font-extrabold text-teal-950">错题侦查室</h1><p className="text-sm text-slate-600">认真订正会留下学习记录；每天最多通过订正获得 0.5 积分。</p></div>
       </header>
+      <div id="knowledge-tree" className="scroll-mt-4 space-y-3">
+        <button type="button" aria-expanded={treeOpen} onClick={() => setTreeOpen(!treeOpen)}
+          className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-[#dfc697] bg-[#fff7e6] px-4 py-3 text-left text-[#20384b]">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-[#b6d0c2] bg-[#e0eee1] text-[#286c66]"><Network size={20} /></span>
+          <span className="min-w-0 flex-1"><strong className="block">{treeOpen ? '收起知识树' : '知识树与专项练习'}</strong>{!treeOpen && <span className="text-xs text-[#43596a]">按年级找到知识点和可订正的题</span>}</span>
+          <ChevronDown size={19} className={treeOpen ? 'rotate-180' : ''} />
+        </button>
+        {treeOpen && <KnowledgeTree grades={growth.grades} unassigned={growth.unassigned}
+          initialGrade={growth.grades.some(grade => grade.grade === state.parentSettings.gradeBand) ? state.parentSettings.gradeBand : 'G1'}
+          initialSkill={initialSkill} onPractice={startSkillPractice} />}
+      </div>
+      {selectedSkill && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#dfc697] bg-[#fff7e6] p-3 text-sm text-[#20384b]">
+        <strong className="flex-1">专项练习 · {selectedSkill.name}</strong>
+        <button type="button" className="min-h-11 rounded-lg px-3 font-bold text-[#286c66] underline" onClick={() => { setSkillFilter(null); setFilter('all'); setPracticeTarget(null); setExpanded(null); }}>查看全部错题</button>
+      </div>}
       {mistakes.length > 0 && <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 text-sm font-bold text-slate-800">
         查看范围
         <select value={filter} onChange={event => {
           setFilter(event.target.value as typeof filter);
           setExpanded(null);
           setPracticeTarget(null);
+          setSkillFilter(null);
         }} className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3">
           <option value="all">全部</option>
           <option value="practice">今日可练</option>
@@ -160,13 +208,13 @@ export default function MistakesPage() {
       ) : (
         <>
           <div className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950"><strong>{mistakes.length} 道错题</strong> · 答错后可以继续尝试。看答案和解析需要主动展开；订正不会重写原来的首答记录。</div>
-          <div className="space-y-3">
+          <div id="practice" className="space-y-3">
             {visibleMistakes.length === 0 && <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-800">
               <p>{filter === 'practice' ? '今天没有可练的错题。' : '还没有完成订正的错题。'}</p>
               <Link href="/play" className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-teal-700 px-4 font-bold text-white">去做题</Link>
             </div>}
             {visibleMistakes.map((record) => {
-              const q = getReviewQuestion(record);
+              const q = getGrowthReviewQuestion(record);
               const recordId = getReviewRecordId(record);
               const isOpen = expanded === recordId;
               const revised = q?.questionVersion === '2.17.0' && q.text !== record.questionText;

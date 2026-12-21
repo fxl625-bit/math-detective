@@ -5,6 +5,8 @@ import type { GameState } from '@/lib/types';
 import { DETECTIVE_LEVEL_QUESTION_THRESHOLDS, getAchievementProgress, getDetectiveLevel } from '@/lib/achievements';
 import { allAvatarItems, getAvatarItemById, getUnlockedItems, type AvatarItem, type AvatarSlot, type FoxThemeId } from '@/data/avatarItems';
 import FoxIllustration from './FoxIllustration';
+import DetectiveMascot from '@/components/DetectiveMascot';
+import ThemeCollections from './ThemeCollections';
 
 const slotOrder: AvatarSlot[] = ['hat', 'face', 'coat', 'handheld', 'badge', 'pet', 'aura', 'sticker', 'background'];
 const slotLabels: Record<AvatarSlot, string> = {
@@ -29,9 +31,11 @@ function chooseTheme(items: readonly AvatarItem[]): FoxThemeId {
 export default function WardrobePanel({
   state,
   onEquip,
+  onApplySet,
 }: {
   state: Readonly<GameState>;
   onEquip: (id: string) => void;
+  onApplySet: (theme: FoxThemeId) => void;
 }) {
   const [selectedSlot, setSelectedSlot] = useState<AvatarSlot>('hat');
   const equippedKey = (state.decorations || []).join('|');
@@ -83,9 +87,8 @@ export default function WardrobePanel({
 
   return <section aria-label="小狐侦探衣橱" className="min-w-0 space-y-4">
     <header>
-      <p className="text-xs font-bold uppercase tracking-[.2em] text-indigo-500">Wardrobe · 试装间</p>
       <h2 className="mt-1 text-xl font-black text-slate-900">换上你的侦探装备</h2>
-      <p className="mt-1 text-sm text-slate-600">先试穿预览，再按“装备”保存选择。锁定物品可预览，不会消耗家庭积分。</p>
+      <p className="mt-1 text-sm text-slate-600">锁定物品可以试穿。装扮不消耗家庭积分。</p>
     </header>
 
     <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(260px,.9fr)]">
@@ -95,9 +98,9 @@ export default function WardrobePanel({
           <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-indigo-800">{themeLabels[previewTheme]}</span>
         </div>
         <div className="flex min-h-[210px] items-end justify-center overflow-hidden rounded-2xl bg-gradient-to-b from-amber-50 to-orange-100">
-          <FoxIllustration themeId={previewTheme} items={previewItems} size={174} />
+          <DetectiveMascot themeId={previewTheme} decorations={previewItems} size="lg" artSize={174} mood="thinking" showMessage={false} />
         </div>
-          <p className="mt-2 min-h-5 text-center text-xs text-slate-600" aria-live="polite">试穿仅供预览；点击“装备”保存选择，点击“卸下”可移除已装备物品。</p>
+          <p className="mt-2 min-h-5 text-center text-xs text-slate-600" aria-live="polite">点“装备”保存，点“卸下”移除。</p>
       </div>
 
       <div className="min-w-0 space-y-3">
@@ -141,5 +144,6 @@ export default function WardrobePanel({
         </div>
       </div>
     </div>
+    <ThemeCollections state={state} onApply={onApplySet} />
   </section>;
 }

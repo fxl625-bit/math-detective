@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./expedition.css";
 import BottomNav from "@/components/BottomNav";
 import { PolyfillScript } from "@/components/PolyfillScript";
 import OfflineSupport from "@/components/OfflineSupport";
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f5f8f6",
+  themeColor: "#faf8f0",
   viewportFit: "cover",
 };
 
@@ -44,7 +45,7 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className="min-h-full flex flex-col bg-[#f5f8f6]"
+        className="min-h-full flex flex-col bg-[#faf8f0]"
       >
         {/* Must be the FIRST child: polyfills execute synchronously during body parsing.
             This is the only reliable way to ensure they run before any async JS bundle. */}

@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Calculator, Home, RotateCcw, Trophy } from 'lucide-react';
+import { playChime, SoundSwitch } from '@/components/CaseSignal';
 import { useGameState } from '@/hooks/useGameState';
 import { normalizeLearningSettingsFromParent } from '@/lib/learningSettings';
 import PageContainer from '@/components/layout/PageContainer';
@@ -115,6 +116,7 @@ export default function MentalMathPage() {
       firstAttempt.current = { ...firstAttempt.current, finalCorrect: correct, attempts,
         timeMs: Math.max(firstAttempt.current.timeMs, Math.round(elapsedNow())), helpUsed: true };
     }
+    if (correct) playChime(currentIndex + 1 === questions.length ? 'finish' : 'correct');
     setFeedback({ correct, firstCorrect: firstAttempt.current.correct, submitted: input.trim(), attempts });
   };
 
@@ -155,8 +157,8 @@ export default function MentalMathPage() {
         : `已学口诀行：${canonical.learnedTableRange.join('、')}；只抽取这些行对应的乘除事实。`
     : '';
 
-  return <PageContainer bottomPadding className="mx-auto max-w-[720px] space-y-5 rounded-3xl bg-[#eff9f5] p-4 sm:p-6 text-[#203255]">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Calculator className="text-[#087766]" /><h1 className="text-2xl font-extrabold text-[#203255]">口算练习器</h1></div>{phase === 'setup' && <a href="/" className="min-h-11 rounded-xl border border-[#087766] px-4 py-2 font-semibold text-[#087766]">返回首页</a>}</header>
+  return <PageContainer bottomPadding className="flash-room mx-auto max-w-[720px] space-y-5 rounded-3xl bg-[#eff9f5] p-4 sm:p-6 text-[#203255]">
+    <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><Calculator className="text-[#087766]" /><h1 className="text-2xl font-extrabold text-[#203255]">口算练习器</h1></div><SoundSwitch/>{phase === 'setup' && <a href="/" className="min-h-11 rounded-xl border border-[#087766] px-4 py-2 font-semibold text-[#087766]">返回首页</a>}</header>
     {phase === 'setup' && <div className="space-y-4">
       <p className="rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#203255]">本次目标：完成 {count} 道{GRADE_NAMES[grade]}{OPERATION_LABELS[operation]}口算，先独立思考，再检查方法。</p>
       <section className="rounded-2xl border border-emerald-200 bg-white p-4"><h2 className="font-bold">选择年级</h2><p className="text-sm text-stone-600">只调整本次口算范围，不改变正在进行的日课。</p><div className="mt-3 grid grid-cols-3 gap-2">{GRADE_OPTIONS.map(item => <button key={item.value} type="button" onClick={() => selectGrade(item.value as typeof grade)} aria-pressed={grade === item.value} className={`min-h-12 rounded-xl border-2 font-semibold ${grade === item.value ? 'border-[#087766] bg-[#d7f3e9] text-[#075849]' : 'border-stone-200'}`}>{item.label}</button>)}</div>{g2Range && <p className="mt-3 rounded-lg bg-blue-50 p-2 text-sm">{g2Range}</p>}</section>
@@ -166,7 +168,8 @@ export default function MentalMathPage() {
     </div>}
     {phase === 'quiz' && current && <div className="space-y-4">
       <p className="text-sm font-bold">{GRADE_NAMES[grade]} · {OPERATION_LABELS[operation]} · 第 {currentIndex + 1}/{questions.length} 题</p>
-      <div className="h-3 rounded-full bg-emerald-100" role="progressbar" aria-valuenow={currentIndex} aria-valuemin={0} aria-valuemax={questions.length} aria-label="口算进度"><div className="h-full rounded-full bg-[#087766]" style={{ width: `${currentIndex / questions.length * 100}%` }} /></div>
+      <div className="flash-trail" aria-label="本组首答记录">{questions.map((q,i) => <span key={q.id + i} aria-label={'第' + (i+1) + '题' + (answers[i] ? answers[i].correct ? '首答正确' : '需要回顾' : i === currentIndex ? '当前' : '未作答')} className={answers[i] ? answers[i].correct ? 'flash-good' : 'flash-retry' : i===currentIndex ? 'flash-here' : ''}/>)}</div>
+      <div className="sr-only" role="progressbar" aria-valuenow={currentIndex} aria-valuemin={0} aria-valuemax={questions.length} aria-label="口算进度"><div className="h-full rounded-full bg-[#087766]" style={{ width: `${currentIndex / questions.length * 100}%` }} /></div>
       <section className="rounded-2xl border border-emerald-200 bg-white p-6 text-center"><p className="text-sm text-stone-500">{mode === 'fluency' ? `本题用时 ${(elapsedDisplay / 1000).toFixed(1)} 秒（切到后台暂停）` : '看清算式，再说说方法'}</p><h2 className="mt-4 text-3xl font-extrabold text-[#203255]">{current.text}</h2></section>
       {mode === 'learning' && <div><button type="button" onClick={() => setMethodVisible(true)} className="min-h-11 rounded-lg border border-blue-400 px-3 py-2 font-semibold">看方法</button>{methodVisible && <p className="mt-2 rounded-lg bg-blue-50 p-3 text-sm">{current.method}</p>}</div>}
       <form onSubmit={event => { event.preventDefault(); submitAnswer(); }} className="space-y-3"><label className="block font-bold">我的答案<input ref={inputRef} type="text" inputMode={current.answerKind === 'fraction' || current.answerKind === 'percent' ? 'text' : 'decimal'} autoComplete="off" value={input} onChange={event => setInput(event.target.value)} disabled={!!feedback} placeholder={current.answerKind === 'percent' ? '例如 25%' : current.answerKind === 'fraction' ? '例如 1/2' : '输入完整数字'} className="mt-2 w-full rounded-xl border-2 border-emerald-300 p-4 text-center text-2xl" /></label><button type="submit" disabled={!!feedback || !input.trim()} className="min-h-11 w-full rounded-xl bg-[#087766] p-3 font-bold text-white disabled:opacity-50">提交答案</button></form>

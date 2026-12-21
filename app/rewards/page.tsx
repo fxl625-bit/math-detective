@@ -9,7 +9,8 @@ import FamilyPointsPanel from '@/components/rewards/FamilyPointsPanel';
 import DetectiveStage from '@/components/rewards/DetectiveStage';
 import MedalGallery from '@/components/rewards/MedalGallery';
 import WardrobePanel from '@/components/rewards/WardrobePanel';
-import { getUnlockedItems, getAvatarItemById } from '@/data/avatarItems';
+import { getUnlockedItems, getAvatarItemById, type FoxThemeId } from '@/data/avatarItems';
+import { collectionNames, getCollectionDecorations } from '@/components/rewards/collectionLooks';
 import ParentPasswordGate from '@/components/ParentPasswordGate';
 import { clearParentAccess, grantParentAccess, isParentAccessGranted, useParentAccess } from '@/hooks/useParentAccess';
 import type { ProgressReset } from '@/lib/resetProgress';
@@ -171,8 +172,18 @@ export default function RewardsPage() {
         const existing = getAvatarItemById(value);
         return !(existing && existing.slot === item.slot && !existing.canStack && !item.canStack);
       }), id];
-    if (!commitGameState({ ...current, decorations: nextDecorations })) setMessage('装扮没有保存成功，请重试。');
+    const unlockedAvatarItemIds = Array.from(new Set([...(current.unlockedAvatarItemIds || []), ...decorations]));
+    if (!commitGameState({ ...current, decorations: nextDecorations, unlockedAvatarItemIds })) setMessage('装扮没有保存成功，请重试。');
     else setMessage(alreadyEquipped ? '已卸下装扮。' : '装扮已装备。');
+  }
+
+  function equipCollection(theme: FoxThemeId) {
+    const current = getState();
+    const decorations = getCollectionDecorations(current, theme);
+    if (!decorations) { setMessage('这套主题还没有解锁的部件。'); return; }
+    const unlockedAvatarItemIds = Array.from(new Set([...(current.unlockedAvatarItemIds || []), ...(current.decorations || [])]));
+    if (!commitGameState({ ...current, decorations, unlockedAvatarItemIds })) setMessage('装扮没有保存成功，请重试。');
+    else setMessage(`已装备“${collectionNames[theme]}”中已解锁的部件。`);
   }
 
   const tabItems: { id: Tab; label: string; icon: ReactNode }[] = [
@@ -183,12 +194,12 @@ export default function RewardsPage() {
   ];
 
   return <PageContainer className="max-w-5xl space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-indigo-700">侦探奖励中心</p><h1 className="text-2xl font-black text-slate-950 sm:text-3xl">奖励与侦探档案</h1><p className="mt-1 text-sm text-slate-600">积分来自真实学习和家长记录；荣誉与装扮按学习进度解锁。</p></div>{parentAuthed && <button type="button" className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => { clearParentAccess(); setShowGate(false); setShowPasswordChange(false); setTab('points'); }}>退出家长区</button>}</header>
-    <nav aria-label="奖励中心分区" className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-200 bg-white p-1 sm:gap-2">{tabItems.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => selectTab(item.id)} className={`flex min-h-12 items-center justify-center gap-1 rounded-xl px-1 text-sm font-bold sm:gap-2 sm:px-3 ${tab === item.id ? 'bg-indigo-900 text-white' : 'text-slate-700 hover:bg-indigo-50'}`}>{item.icon}<span>{item.label}</span></button>)}</nav>
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-teal-800">侦探奖励中心</p><h1 className="text-2xl font-black text-[#20314a] sm:text-3xl">奖励与侦探档案</h1><p className="mt-1 text-sm text-slate-600">积分来自真实学习和家长记录；荣誉与装扮按学习进度解锁。</p></div>{parentAuthed && <button type="button" className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={() => { clearParentAccess(); setShowGate(false); setShowPasswordChange(false); setTab('points'); }}>退出家长区</button>}</header>
+    <nav aria-label="奖励中心分区" className="grid grid-cols-4 gap-1 rounded-2xl border border-amber-200 bg-[#fffaef] p-1 sm:gap-2">{tabItems.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined} onClick={() => selectTab(item.id)} className={`flex min-h-12 items-center justify-center gap-1 rounded-xl px-1 text-sm font-bold sm:gap-2 sm:px-3 ${tab === item.id ? 'bg-[#286d60] text-white' : 'text-[#20314a] hover:bg-amber-50'}`}>{item.icon}<span>{item.label}</span></button>)}</nav>
 
     {tab === 'points' && <FamilyPointsPanel state={state} getState={getState} commitGameState={commitGameState} rewards={rewards} parentAuthed={parentAuthed} />}
     {tab === 'honors' && <div className="space-y-4"><DetectiveStage state={state} size="large" /><MedalGallery state={state} /></div>}
-    {tab === 'wardrobe' && <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><header className="mb-3"><h2 className="text-xl font-extrabold text-slate-950">试穿与装备</h2><p className="mt-1 text-sm text-slate-600">点击装备才会保存；锁定物品仅供试穿。家庭积分不会用于购买装扮。</p></header><WardrobePanel state={state} onEquip={equip} /></section>}
+    {tab === 'wardrobe' && <section className="rounded-2xl border border-amber-200 bg-[#fffaef] p-4 sm:p-5"><h2 className="mb-1 text-sm font-bold text-teal-800">试穿与装备</h2><WardrobePanel state={state} onEquip={equip} onApplySet={equipCollection} /></section>}
     {tab === 'parent' && parentAuthed && <div className="space-y-4"><FamilyPointsPanel state={state} getState={getState} commitGameState={commitGameState} rewards={rewards} parentAuthed /> <section className="space-y-4 rounded-2xl border border-blue-200 bg-white p-4 sm:p-5">
       {showPasswordChange && <ParentPasswordGate mode="change" onSuccess={() => { clearParentAccess(); setShowPasswordChange(false); setTab('points'); setMessage('家长密码已更新，需重新验证才能再次进入家长区。'); }} onCancel={() => setShowPasswordChange(false)} />}
       {!showPasswordChange && <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-blue-300 px-3 text-sm font-bold text-blue-900" onClick={() => setShowPasswordChange(true)}><KeyRound size={17} />修改家长密码</button>}
